@@ -8,7 +8,8 @@ import {
   Edit,
   Trash2,
   FileText,
-  FileCheck
+  FileCheck,
+  CheckCircle
 } from 'lucide-react'
 import { format } from 'date-fns'
 import { usePermissions } from '../../hooks/usePermissions'
@@ -50,21 +51,34 @@ export default function CustomerTable({
   const { user } = useAuth();
   const canApprove = user?.role === 'manager'; // managers only
 
-  // build your columns
+  // helper to stop row-click bubbling
+  const stop = (e: React.MouseEvent) => {
+    e.stopPropagation();
+  };
+
   const columns: any[] = [
     {
       header: 'Full Name',
       accessorKey: 'fullName',
-      cell: ({ row }: any) => (
-        <div>
-          <div>{row.original.fullName}</div>
-          {row.original.badgeNumber && (
-            <div className="text-xs text-gray-500">
-              Badge #{row.original.badgeNumber}
+      cell: ({ row }: any) => {
+        const { fullName, badgeNumber, accountCreated } = row.original;
+        return (
+          <div>
+            <div className="flex items-center space-x-2">
+              <span>{fullName}</span>
+              {accountCreated && (
+                <CheckCircle
+                  className="h-4 w-4 text-blue-600"
+                  title="Member Registered"
+                />
+              )}
             </div>
-          )}
-        </div>
-      ),
+            {badgeNumber && (
+              <div className="text-xs text-gray-500">Badge #{badgeNumber}</div>
+            )}
+          </div>
+        );
+      },
     },
     {
       header: 'Nickname',
@@ -93,6 +107,7 @@ export default function CustomerTable({
         <a
           href={`tel:${row.original.mobile}`}
           className="text-primary underline"
+          onClick={stop}
         >
           {row.original.mobile}
         </a>
@@ -105,6 +120,7 @@ export default function CustomerTable({
         <a
           href={`mailto:${row.original.email}`}
           className="text-primary underline"
+          onClick={stop}
         >
           {row.original.email}
         </a>
@@ -112,9 +128,11 @@ export default function CustomerTable({
     },
     {
       header: 'Joined',
-      accessorKey: 'createdAt',
-      cell: ({ row }: any) =>
-        format(row.original.createdAt, 'dd/MM/yyyy'),
+      accessorKey: 'joinedDate',
+      cell: ({ row }: any) => {
+        const d: Date = row.original.joinedDate || row.original.createdAt; // ✅ prefer joinedDate
+        return format(d, 'dd/MM/yyyy');
+      },
     },
     {
       header: 'License Type',
@@ -139,7 +157,6 @@ export default function CustomerTable({
     },
   ]
 
-  // only push the Approval column for managers
   if (canApprove) {
     columns.push({
       header: 'Approval',
@@ -148,14 +165,16 @@ export default function CustomerTable({
         return c.pendingApproval ? (
           <>
             <button
-              onClick={() => onApprove(c)}
+              type="button"
+              onClick={(e) => { stop(e); onApprove(c); }}
               title="Approve"
               className="text-green-600 hover:underline mr-2"
             >
               Approve
             </button>
             <button
-              onClick={() => onReject(c)}
+              type="button"
+              onClick={(e) => { stop(e); onReject(c); }}
               title="Reject"
               className="text-red-600 hover:underline"
             >
@@ -176,7 +195,8 @@ export default function CustomerTable({
       <div className="flex space-x-2">
         {can('customers', 'view') && (
           <button
-            onClick={() => onView(row.original)}
+            type="button"
+            onClick={(e) => { stop(e); onView(row.original); }}
             title="View Member"
           >
             <Eye className="h-4 w-4 text-gray-600 hover:text-primary" />
@@ -184,7 +204,8 @@ export default function CustomerTable({
         )}
         {can('customers', 'update') && (
           <button
-            onClick={() => onEdit(row.original)}
+            type="button"
+            onClick={(e) => { stop(e); onEdit(row.original); }}
             title="Edit"
           >
             <Edit className="h-4 w-4 text-gray-600 hover:text-primary" />
@@ -192,7 +213,8 @@ export default function CustomerTable({
         )}
         {can('customers', 'delete') && (
           <button
-            onClick={() => onDelete(row.original)}
+            type="button"
+            onClick={(e) => { stop(e); onDelete(row.original); }}
             title="Delete"
           >
             <Trash2 className="h-4 w-4 text-red-600 hover:text-red-800" />
@@ -200,7 +222,8 @@ export default function CustomerTable({
         )}
         {can('customers', 'update') && (
           <button
-            onClick={() => onGenerateDocument(row.original)}
+            type="button"
+            onClick={(e) => { stop(e); onGenerateDocument(row.original); }}
             title="Generate Document"
           >
             <FileText className="h-4 w-4 text-green-600 hover:text-green-800" />
@@ -208,7 +231,8 @@ export default function CustomerTable({
         )}
         {row.original.documentUrl && (
           <button
-            onClick={() => onViewDocument(row.original.documentUrl!)}
+            type="button"
+            onClick={(e) => { stop(e); onViewDocument(row.original.documentUrl!); }}
             title="View Document"
           >
             <FileCheck className="h-4 w-4 text-blue-600 hover:text-blue-800" />
@@ -222,7 +246,7 @@ export default function CustomerTable({
     <DataTable
       data={customers}
       columns={columns}
-      onRowClick={customer =>
+      onRowClick={(customer) =>
         can('customers', 'view') && onView(customer as Customer)
       }
     />

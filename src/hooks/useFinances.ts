@@ -1,32 +1,53 @@
 // src/hooks/useFinances.ts
 import { useState, useEffect } from 'react';
-import { collection, query, onSnapshot, orderBy } from 'firebase/firestore';
+import { collection, query, onSnapshot, orderBy, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { Transaction } from '../types';
 
-export const useFinances = () => {
+interface UseFinancesOptions {
+  customerId?: string | null;
+}
+
+/**
+ * Loads transactions. If `customerId` is provided, the Firestore query
+ * is restricted to that customer's records only (server-side).
+ */
+export const useFinances = (opts: UseFinancesOptions = {}) => {
+  const { customerId } = opts;
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const q = query(collection(db, 'transactions'), orderBy('date', 'desc'));
+    const base = collection(db, 'transactions');
+    const q = customerId
+      ? query(base, where('customerId', '==', customerId), orderBy('date', 'desc'))
+      : query(base, orderBy('date', 'desc'));
 
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
-        const transactionData: Transaction[] = [];
-        snapshot.forEach((doc) => {
-          const data = doc.data();
-          transactionData.push({
+        const items = snapshot.docs.map((doc) => {
+          const data = doc.data() as any;
+          return {
             id: doc.id,
             ...data,
-            date: data.date.toDate(),
-            createdAt: data.createdAt.toDate(),
-          } as Transaction);
+            date: typeof data.date?.toDate === 'function' ? data.date.toDate() : new Date(data.date),
+            createdAt: typeof data.createdAt?.toDate === 'function' ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
+            updatedAt: typeof data.updatedAt?.toDate === 'function' ? data.updatedAt.toDate() : new Date(data.updatedAt || Date.now()),
+            payments: (data.payments || []).map((p: any) => ({
+              ...p,
+              date: typeof p.date?.toDate === 'function' ? p.date.toDate() : new Date(p.date),
+              createdAt: typeof p.createdAt?.toDate === 'function' ? p.createdAt.toDate() : new Date(p.createdAt || Date.now()),
+            })),
+            refunds: (data.refunds || []).map((p: any) => ({
+              ...p,
+              date: typeof p.date?.toDate === 'function' ? p.date.toDate() : new Date(p.date),
+              createdAt: typeof p.createdAt?.toDate === 'function' ? p.createdAt.toDate() : new Date(p.createdAt || Date.now()),
+            })),
+          } as Transaction;
         });
-        console.log('Fetched transactions:', transactionData); // Debug log
-        setTransactions(transactionData);
+        setTransactions(items);
         setLoading(false);
       },
       (err) => {
@@ -37,8 +58,7 @@ export const useFinances = () => {
     );
 
     return () => unsubscribe();
-  }, []);
+  }, [customerId]);
 
-  // Expose setTransactions to allow external updates
   return { transactions, loading, error, setTransactions };
 };

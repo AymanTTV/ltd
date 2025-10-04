@@ -1,5 +1,5 @@
 // src/pages/Customers.tsx
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useCustomers } from '../hooks/useCustomers';
 import { useCustomerFilters, STATUSES } from '../hooks/useCustomerFilters';
 import CustomerTable from '../components/customers/CustomerTable';
@@ -12,7 +12,7 @@ import {
   handleCustomerExport,
   handleCustomerImport
 } from '../utils/customerHelpers';
-import { Plus, Download, Upload } from 'lucide-react';
+import { Plus, Download, Upload, CheckCircle } from 'lucide-react';
 import { usePermissions } from '../hooks/usePermissions';
 import { doc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -26,9 +26,12 @@ import { CustomerDocument } from '../components/pdf/documents';
 import { format } from 'date-fns'
 
 const Customers: React.FC = () => {
-  const { customers, loading, refetch } = useCustomers(); // ✅ add refetch
+  const { customers, loading, refetch } = useCustomers(); // ✅ has refetch
   const { user } = useAuth();
   const { can } = usePermissions();
+
+  // 🔹 NEW: manager-only filter state
+  const [showRegisteredOnly, setShowRegisteredOnly] = useState(false);
 
   const {
     searchQuery,
@@ -44,6 +47,8 @@ const Customers: React.FC = () => {
     filterOriginalRegion,
     setFilterOriginalRegion,
     filterStatus,
+    approvalFilter,
+    setApprovalFilter,
     setFilterStatus,
     filteredCustomers,
   } = useCustomerFilters(customers);
@@ -55,12 +60,41 @@ const Customers: React.FC = () => {
   const [approvingCustomer, setApprovingCustomer] = useState<Customer | null>(null);
   const [rejectingCustomer, setRejectingCustomer]   = useState<Customer | null>(null);
 
+  // 🔹 NEW: what counts as “registered”
+  // Replace your current isRegistered with this:
+const isRegistered = (c: Customer) => {
+  const boolTrue = (v: any) => v === true || v === 'true';
+
+  return Boolean(
+    boolTrue((c as any).registered) ||              // if you ever set this
+    boolTrue((c as any).hasAccount) ||              // legacy flag
+    boolTrue((c as any).accountCreated) ||          // ✅ what your table uses for the blue check
+    (c as any).authUid ||                           // linked auth uid
+    (c as any).accountStatus === 'active' ||        // active account status
+    (c as any).registrationDate || (c as any).registeredAt // timestamps you might store
+  );
+};
+
+
+  // 🔹 NEW: apply the extra filter (manager only)
+  const displayCustomers = useMemo(() => {
+    if (user?.role === 'manager' && showRegisteredOnly) {
+      return filteredCustomers.filter(isRegistered);
+    }
+    return filteredCustomers;
+  }, [filteredCustomers, showRegisteredOnly, user?.role]);
+
+  const registeredCount = useMemo(
+    () => filteredCustomers.filter(isRegistered).length,
+    [filteredCustomers]
+  );
+
   const handleDelete = async (c: Customer) => {
     try {
       await deleteDoc(doc(db, 'customers', c.id));
       toast.success('Member deleted successfully');
       setDeletingCustomer(null);
-      await refetch(); // optional refresh after delete
+      await refetch();
     } catch (err) {
       console.error(err);
       toast.error('Failed to delete member');
@@ -68,30 +102,29 @@ const Customers: React.FC = () => {
   };
 
   const handleGenerateDocument = async (c: Customer) => {
-  try {
-    const companyDetails = await getCompanyDetails();
-    const url = await generateAndUploadDocument(
-      CustomerDocument,
-      c,
-      'customers',
-      c.id,
-      'customers',
-      companyDetails
-    );
-    toast.success('Document generated successfully');
+    try {
+      const companyDetails = await getCompanyDetails();
+      const url = await generateAndUploadDocument(
+        CustomerDocument,
+        c,
+        'customers',
+        c.id,
+        'customers',
+        companyDetails
+      );
+      toast.success('Document generated successfully');
 
-    if (url) {
-      window.open(url, '_blank'); // 👈 auto-open the generated document
+      if (url) {
+        window.open(url, '_blank');
+      }
+
+      await refetch();
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to generate document');
     }
+  };
 
-    await refetch(); // ✅ refresh to ensure documentUrl appears in table if needed
-  } catch (err) {
-    console.error(err);
-    toast.error('Failed to generate document');
-  }
-};
-
- // Approve handler: merge pendingUpdates → live fields, clear flags
   const handleApprove = async (c: Customer) => {
     try {
       const updates = c.pendingUpdates!
@@ -109,7 +142,6 @@ const Customers: React.FC = () => {
     }
   }
 
-  // Reject handler: just clear pending flags
   const handleReject = async (c: Customer) => {
     try {
       await updateDoc(doc(db, 'customers', c.id), {
@@ -124,7 +156,6 @@ const Customers: React.FC = () => {
       toast.error('Rejection failed')
     }
   }
-
 
   const handleViewDocument = (url: string) => {
     window.open(url, '_blank');
@@ -153,9 +184,29 @@ const Customers: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <h1 className="text-2xl font-bold text-gray-900">Members</h1>
-        <div className="flex space-x-2">
+
+        <div className="flex items-center gap-2">
+          {/* 🔹 NEW: Manager-only registered toggle */}
+          {user?.role === 'manager' && (
+            <label className="inline-flex items-center gap-2 mr-2">
+              <input
+                type="checkbox"
+                className="h-4 w-4"
+                checked={showRegisteredOnly}
+                onChange={(e) => setShowRegisteredOnly(e.target.checked)}
+              />
+              <span className="text-sm font-medium">Show registered only</span>
+              {showRegisteredOnly && (
+                <span className="ml-2 inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-50 text-green-700 border border-green-200">
+                  <CheckCircle className="h-3 w-3" />
+                  {registeredCount} registered
+                </span>
+              )}
+            </label>
+          )}
+
           {user?.role === 'manager' && (
             <button
               onClick={() => handleCustomerExport(customers)}
@@ -165,6 +216,7 @@ const Customers: React.FC = () => {
               Export
             </button>
           )}
+
           {can('customers', 'create') && (
             <>
               <label className="inline-flex items-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 cursor-pointer">
@@ -189,7 +241,7 @@ const Customers: React.FC = () => {
         </div>
       </div>
 
-      {/* Filters */}
+      {/* Filters (unchanged UI) */}
       <CustomerFilters
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
@@ -204,19 +256,21 @@ const Customers: React.FC = () => {
         filterExpired={filterExpired}
         onFilterExpired={setFilterExpired}
         filterSoonExpiring={filterSoonExpiring}
+        approvalFilter={approvalFilter}
+        onApprovalFilterChange={setApprovalFilter}
         onFilterSoonExpiring={setFilterSoonExpiring}
       />
 
       {/* Table */}
       <CustomerTable
-        customers={filteredCustomers}
+        customers={displayCustomers}
         onView={setSelectedCustomer}
         onEdit={setEditingCustomer}
         onDelete={setDeletingCustomer}
         onGenerateDocument={handleGenerateDocument}
         onViewDocument={handleViewDocument}
-        onApprove={setApprovingCustomer}   // ← new
-        onReject={setRejectingCustomer}     // ← new
+        onApprove={setApprovingCustomer}
+        onReject={setRejectingCustomer}
       />
 
       {/* Modals */}
@@ -226,16 +280,7 @@ const Customers: React.FC = () => {
         title="Add New Member"
         size="xl"
       >
-        <CustomerForm onClose={() => setShowForm(false)} />
-      </Modal>
-
-      <Modal
-        isOpen={!!selectedCustomer}
-        onClose={() => setSelectedCustomer(null)}
-        title="Member Details"
-        size="lg"
-      >
-        {selectedCustomer && <CustomerDetails customer={selectedCustomer} />}
+        <CustomerForm onClose={() => setShowForm(false)} onSuccess={refetch} />
       </Modal>
 
       <Modal
@@ -248,18 +293,27 @@ const Customers: React.FC = () => {
           <CustomerForm
             customer={editingCustomer}
             onClose={() => setEditingCustomer(null)}
+            onSuccess={refetch}
           />
         )}
       </Modal>
 
-       <Modal
+      <Modal
+        isOpen={!!selectedCustomer}
+        onClose={() => setSelectedCustomer(null)}
+        title="Member Details"
+        size="lg"
+      >
+        {selectedCustomer && <CustomerDetails customer={selectedCustomer} />}
+      </Modal>
+
+      <Modal
         isOpen={!!approvingCustomer}
         onClose={() => setApprovingCustomer(null)}
         title="Approve Member Update"
       >
         {approvingCustomer && (
           <div className="space-y-6">
-            {/* Photo preview */}
             {'photoUrl' in approvingCustomer.pendingUpdates! && (
               <div className="flex items-center space-x-8">
                 <div>
@@ -283,7 +337,6 @@ const Customers: React.FC = () => {
               </div>
             )}
 
-            {/* Signature preview */}
             {'signature' in approvingCustomer.pendingUpdates! && (
               <div className="flex items-start space-x-8">
                 <div>
@@ -309,7 +362,6 @@ const Customers: React.FC = () => {
               </div>
             )}
 
-            {/* Textual fields */}
             <div className="grid gap-4">
               {Object.entries(approvingCustomer.pendingUpdates!)
                 .filter(
@@ -320,26 +372,19 @@ const Customers: React.FC = () => {
                   let displayOld = oldVal
                   let displayNew = newVal
 
-                  // format dates
-                  if (
-                    (oldVal && oldVal.toDate) ||
-                    field === 'dateOfBirth'
-                  ) {
-                    const oldDate = oldVal.toDate
-                      ? oldVal.toDate()
-                      : new Date(oldVal)
+                  if ((oldVal && (oldVal as any).toDate) || field === 'dateOfBirth') {
+                    const oldDate = (oldVal as any)?.toDate
+                      ? (oldVal as any).toDate()
+                      : new Date(oldVal as any)
                     displayOld = format(oldDate, 'dd/MM/yyyy')
-                    const nv = (newVal as any).toDate
+                    const nv = (newVal as any)?.toDate
                       ? (newVal as any).toDate()
                       : newVal
-                    displayNew = format(new Date(nv), 'dd/MM/yyyy')
+                    displayNew = format(new Date(nv as any), 'dd/MM/yyyy')
                   }
 
                   return (
-                    <div
-                      key={field}
-                      className="flex justify-between items-center"
-                    >
+                    <div key={field} className="flex justify-between items-center">
                       <span className="capitalize text-gray-700">
                         {field.replace(/([A-Z])/g, ' $1').trim()}
                       </span>
@@ -356,7 +401,6 @@ const Customers: React.FC = () => {
                 })}
             </div>
 
-            {/* Reason */}
             {approvingCustomer.pendingUpdates!.reason && (
               <div>
                 <p className="text-sm font-medium">Reason for change</p>
@@ -366,7 +410,6 @@ const Customers: React.FC = () => {
               </div>
             )}
 
-            {/* Actions */}
             <div className="mt-6 flex justify-end space-x-2">
               <button
                 onClick={() => setApprovingCustomer(null)}
@@ -385,7 +428,6 @@ const Customers: React.FC = () => {
         )}
       </Modal>
 
-      {/* ===== Reject Modal (unchanged) ===== */}
       <Modal
         isOpen={!!rejectingCustomer}
         onClose={() => setRejectingCustomer(null)}

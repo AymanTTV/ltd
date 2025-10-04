@@ -217,7 +217,12 @@ const InvoiceEditModal: React.FC<InvoiceEditModalProps> = ({ invoice, customers,
         {formData.useCustomCustomer ? (
           <><FormField label="Customer Name" value={formData.customerName} onChange={e => setFormData(fd => ({ ...fd, customerName: e.target.value }))} required /><FormField type="tel" label="Phone Number" value={formData.customerPhone} onChange={e => setFormData(fd => ({ ...fd, customerPhone: e.target.value }))} /></>
         ) : (
-          <SearchableSelect label="Select Customer" options={customers.map(c => ({ id: c.id, label: c.fullName, subLabel: `${c.mobile} • ${c.email}` }))} value={formData.customerId} onChange={id => { const c = customers.find(x => x.id === id)!; setFormData(fd => ({ ...fd, customerId: id, customerName: c.fullName, customerPhone: c.mobile })); }} placeholder="Search by name, phone, or email..." required />
+          <SearchableSelect label="Select Customer"
+  options={customers.map(c => ({
+    id: c.id,
+    label: `${c.fullName} ${c.badgeNumber ? `(Badge #${c.badgeNumber})` : ''}`,
+    subLabel: `${c.mobile} • ${c.email}`
+  }))} value={formData.customerId} onChange={id => { const c = customers.find(x => x.id === id)!; setFormData(fd => ({ ...fd, customerId: id, customerName: c.fullName, customerPhone: c.mobile })); }} placeholder="Search by name, phone, or email..." required />
         )}
       </div>
       <div className="grid grid-cols-2 gap-4">

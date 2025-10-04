@@ -11,12 +11,14 @@ interface InvoiceDetailsProps {
   invoice: Invoice;
   customer?: Customer;
   users: User[];
+  memberMode?: boolean;
 }
 
 const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({
   invoice,
   customer,
   users,
+  memberMode = false, // default is false
 }) => {
   const { formatCurrency } = useFormattedDisplay();
   const formatDate = (date: any): string => {
@@ -117,7 +119,7 @@ const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({
         </div>
       )}
 
-      {(invoice.approvals?.length > 0) && (
+      {!memberMode && invoice.approvals?.length > 0 && (
         <div>
           <h3 className="text-sm font-medium text-gray-500 mb-2 flex items-center"><Users className="h-4 w-4 mr-2" />Approval History</h3>
           <div className="border border-gray-200 rounded-md p-3 space-y-3 bg-gray-50">

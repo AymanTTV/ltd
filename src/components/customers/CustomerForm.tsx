@@ -19,7 +19,6 @@ const STATUSES: Status[] = [
   'KOL',
 ];
 
-
 // new originalRegion options
 const REGIONS: Customer['originalRegion'][] = [
   'NORTH LONDON',
@@ -35,9 +34,10 @@ const REGIONS: Customer['originalRegion'][] = [
 interface Props {
   customer?: Customer;
   onClose: () => void;
+  onSuccess?: () => void;
 }
 
-export default function CustomerForm({ customer, onClose }: Props) {
+export default function CustomerForm({ customer, onClose, onSuccess }: Props) {
   const [formData, setFormData] = useState({
     fullName: '',
     nickname: '',
@@ -45,7 +45,8 @@ export default function CustomerForm({ customer, onClose }: Props) {
     mobile: '',
     email: '',
     address: '',
-    dateOfBirth: '',
+    dateOfBirth: '', // yyyy-mm-dd
+    joinedDate: '',  // yyyy-mm-dd (independent)
     badgeNumber: '',
     billExpiry: '',
     licenseType: 'Green' as Customer['licenseType'],
@@ -61,11 +62,23 @@ export default function CustomerForm({ customer, onClose }: Props) {
     licenseBack: File | null;
     billDocument: File | null;
   }>({ licenseFront: null, licenseBack: null, billDocument: null });
+
   const [previews, setPreviews] = useState<{
     licenseFront?: string;
     licenseBack?: string;
     billDocument?: string;
   }>({});
+
+  // Helper to coerce Date/Timestamp/string -> yyyy-mm-dd
+  const toYMD = (d: any): string => {
+    try {
+      if (!d) return '';
+      const dt = d instanceof Date ? d : new Date(d);
+      return isNaN(dt.getTime()) ? '' : dt.toISOString().slice(0, 10);
+    } catch {
+      return '';
+    }
+  };
 
   useEffect(() => {
     if (!customer) return;
@@ -76,9 +89,10 @@ export default function CustomerForm({ customer, onClose }: Props) {
       mobile: customer.mobile,
       email: customer.email,
       address: customer.address,
-      dateOfBirth: customer.dateOfBirth.toISOString().slice(0, 10),
+      dateOfBirth: toYMD(customer.dateOfBirth),
+      joinedDate: toYMD((customer as any).joinedDate) || toYMD((customer as any).createdAt), // prefer explicit joinedDate, fallback to createdAt
       badgeNumber: customer.badgeNumber || '',
-      billExpiry: customer.billExpiry?.toISOString().slice(0, 10) || '',
+      billExpiry: toYMD(customer.billExpiry),
       licenseType: customer.licenseType,
       originalRegion: customer.originalRegion,
       status: customer.status ?? 'ACTIVE',
@@ -86,20 +100,22 @@ export default function CustomerForm({ customer, onClose }: Props) {
     setPhotoPreview(customer.photoUrl);
     setSignatureData(customer.signature || '');
     setPreviews({
-      licenseFront: customer.licenseFrontUrl,
-      licenseBack: customer.licenseBackUrl,
+      licenseFront: (customer as any).licenseFrontUrl,
+      licenseBack: (customer as any).licenseBackUrl,
       billDocument: customer.billDocumentUrl,
     });
   }, [customer]);
 
-  const handleFile = (key: keyof typeof docs) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    setDocs(prev => ({ ...prev, [key]: f }));
-    const reader = new FileReader();
-    reader.onload = () => setPreviews(prev => ({ ...prev, [key]: reader.result as string }));
-    reader.readAsDataURL(f);
-  };
+  const handleFile =
+    (key: keyof typeof docs) => (e: React.ChangeEvent<HTMLInputElement>) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      setDocs(prev => ({ ...prev, [key]: f }));
+      const reader = new FileReader();
+      reader.onload = () =>
+        setPreviews(prev => ({ ...prev, [key]: reader.result as string }));
+      reader.readAsDataURL(f);
+    };
 
   const handlePhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -118,6 +134,17 @@ export default function CustomerForm({ customer, onClose }: Props) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Validation: DOB and Joined Date must not be identical when both provided
+    if (
+      formData.dateOfBirth &&
+      formData.joinedDate &&
+      formData.dateOfBirth === formData.joinedDate
+    ) {
+      toast.error('Date of Birth and Joined Date cannot be the same.');
+      return;
+    }
+
     try {
       // photo
       const photoUrl = photoFile
@@ -126,10 +153,10 @@ export default function CustomerForm({ customer, onClose }: Props) {
       // docs
       const frontUrl = docs.licenseFront
         ? await uploadIf(docs.licenseFront, `customers/${Date.now()}/front`)
-        : customer?.licenseFrontUrl ?? null;
+        : (customer as any)?.licenseFrontUrl ?? null;
       const backUrl = docs.licenseBack
         ? await uploadIf(docs.licenseBack, `customers/${Date.now()}/back`)
-        : customer?.licenseBackUrl ?? null;
+        : (customer as any)?.licenseBackUrl ?? null;
       const billUrl = docs.billDocument
         ? await uploadIf(docs.billDocument, `customers/${Date.now()}/bill`)
         : customer?.billDocumentUrl ?? null;
@@ -142,7 +169,8 @@ export default function CustomerForm({ customer, onClose }: Props) {
         mobile: formData.mobile,
         email: formData.email,
         address: formData.address,
-        dateOfBirth: new Date(formData.dateOfBirth),
+        dateOfBirth: formData.dateOfBirth ? new Date(formData.dateOfBirth) : null,
+        joinedDate: formData.joinedDate ? new Date(formData.joinedDate) : null, // <-- independent
         badgeNumber: formData.badgeNumber || null,
         billExpiry: formData.billExpiry ? new Date(formData.billExpiry) : null,
         licenseType: formData.licenseType,
@@ -150,7 +178,7 @@ export default function CustomerForm({ customer, onClose }: Props) {
         status: formData.status,
         signature: signatureData || null,
         updatedAt: new Date(),
-        createdAt: customer?.createdAt || new Date(),
+        createdAt: (customer as any)?.createdAt || new Date(),
       };
       if (photoUrl) payload.photoUrl = photoUrl;
       if (frontUrl) payload.licenseFrontUrl = frontUrl;
@@ -165,6 +193,7 @@ export default function CustomerForm({ customer, onClose }: Props) {
         toast.success('Member added');
       }
       onClose();
+      onSuccess?.();
     } catch (err) {
       console.error('Save failed', err);
       toast.error('Save failed');
@@ -199,7 +228,9 @@ export default function CustomerForm({ customer, onClose }: Props) {
           <select
             className="form-select"
             value={formData.gender}
-            onChange={e => setFormData({ ...formData, gender: e.target.value as Gender })}
+            onChange={e =>
+              setFormData({ ...formData, gender: e.target.value as Gender })
+            }
             required
           >
             <option value="male">Male</option>
@@ -225,7 +256,6 @@ export default function CustomerForm({ customer, onClose }: Props) {
             type="email"
             value={formData.email}
             onChange={e => setFormData({ ...formData, email: e.target.value })}
-            
           />
         </div>
         {/* Date of Birth */}
@@ -235,8 +265,9 @@ export default function CustomerForm({ customer, onClose }: Props) {
             className="form-input"
             type="date"
             value={formData.dateOfBirth}
-            onChange={e => setFormData({ ...formData, dateOfBirth: e.target.value })}
-            
+            onChange={e =>
+              setFormData({ ...formData, dateOfBirth: e.target.value })
+            }
           />
         </div>
         {/* Joined Date */}
@@ -245,8 +276,10 @@ export default function CustomerForm({ customer, onClose }: Props) {
           <input
             className="form-input"
             type="date"
-            value={formData.dateOfBirth}
-            onChange={e => setFormData({ ...formData, dateOfBirth: e.target.value })}
+            value={formData.joinedDate}
+            onChange={e =>
+              setFormData({ ...formData, joinedDate: e.target.value })
+            }
             required
           />
         </div>
@@ -256,20 +289,30 @@ export default function CustomerForm({ customer, onClose }: Props) {
           <select
             className="form-select"
             value={formData.licenseType}
-            onChange={e => setFormData({ ...formData, licenseType: e.target.value as any })}
+            onChange={e =>
+              setFormData({
+                ...formData,
+                licenseType: e.target.value as any,
+              })
+            }
             required
           >
             <option value="Green">Green</option>
             <option value="Yellow">Yellow</option>
           </select>
         </div>
-       {/* Original Region */}
+        {/* Original Region */}
         <div>
           <label className="form-label">Original Region *</label>
           <select
             className="form-select"
             value={formData.originalRegion}
-            onChange={e => setFormData({ ...formData, originalRegion: e.target.value as any })}
+            onChange={e =>
+              setFormData({
+                ...formData,
+                originalRegion: e.target.value as any,
+              })
+            }
             required
           >
             {REGIONS.map(region => (
@@ -295,7 +338,9 @@ export default function CustomerForm({ customer, onClose }: Props) {
             className="form-input"
             type="date"
             value={formData.billExpiry}
-            onChange={e => setFormData({ ...formData, billExpiry: e.target.value })}
+            onChange={e =>
+              setFormData({ ...formData, billExpiry: e.target.value })
+            }
           />
         </div>
         {/* Status */}
@@ -304,11 +349,15 @@ export default function CustomerForm({ customer, onClose }: Props) {
           <select
             className="form-select"
             value={formData.status}
-            onChange={e => setFormData({ ...formData, status: e.target.value as Status })}
+            onChange={e =>
+              setFormData({ ...formData, status: e.target.value as Status })
+            }
             required
           >
             {STATUSES.map(s => (
-              <option key={s} value={s}>{s}</option>
+              <option key={s} value={s}>
+                {s}
+              </option>
             ))}
           </select>
         </div>
@@ -328,7 +377,9 @@ export default function CustomerForm({ customer, onClose }: Props) {
       <div>
         <label className="form-label">Photo Upload</label>
         <div className="flex items-center space-x-4">
-          {photoPreview && <img src={photoPreview} className="h-16 w-16 rounded-full" />}
+          {photoPreview && (
+            <img src={photoPreview} className="h-16 w-16 rounded-full" />
+          )}
           <label className="btn btn-outline inline-flex items-center">
             <Upload className="mr-2" /> Photo
             <input type="file" accept="image/*" hidden onChange={handlePhoto} />
@@ -339,7 +390,7 @@ export default function CustomerForm({ customer, onClose }: Props) {
       {/* Documents */}
       <div className="space-y-4">
         <h3 className="text-lg font-medium text-gray-900">Documents</h3>
-        {(['licenseFront','licenseBack','billDocument'] as const).map(key => (
+        {(['licenseFront', 'licenseBack', 'billDocument'] as const).map(key => (
           <div key={key}>
             <label className="form-label">
               {key === 'licenseFront'
@@ -350,7 +401,10 @@ export default function CustomerForm({ customer, onClose }: Props) {
             </label>
             <div className="mt-1 flex items-center space-x-4">
               {previews[key] && (
-                <img src={previews[key]} className="h-20 w-32 object-cover rounded-md" />
+                <img
+                  src={previews[key]}
+                  className="h-20 w-32 object-cover rounded-md"
+                />
               )}
               <label className="btn btn-outline inline-flex items-center">
                 <Upload className="mr-2" /> Upload
@@ -367,18 +421,11 @@ export default function CustomerForm({ customer, onClose }: Props) {
       </div>
 
       {/* Signature */}
-      <CustomerSignature
-        value={signatureData}
-        onChange={setSignatureData}
-      />
+      <CustomerSignature value={signatureData} onChange={setSignatureData} />
 
       {/* Actions */}
       <div className="flex justify-end space-x-2">
-        <button
-          type="button"
-          onClick={onClose}
-          className="btn btn-outline"
-        >
+        <button type="button" onClick={onClose} className="btn btn-outline">
           Cancel
         </button>
         <button type="submit" className="btn btn-primary">

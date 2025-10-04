@@ -21,21 +21,21 @@ export function useCustomerFilters(customers: Customer[]) {
   const [filterLicenseType, setFilterLicenseType] = useState<string>('')
   const [filterOriginalRegion, setFilterOriginalRegion] = useState<string>('')
   const [filterStatus, setFilterStatus] = useState<Status | ''>('')
+  const [approvalFilter, setApprovalFilter] = useState<'all' | 'pending' | 'rejected'>('all');
 
   const filteredCustomers = useMemo(() => {
     const now = new Date()
     const soon = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
 
     return customers.filter(c => {
-      // 1) full-text search across name, nickname, phone, email, badge
+      // 1) full-text search
       if (searchQuery) {
         const q = searchQuery.toLowerCase()
-
-        const fullName   = String(c.fullName).toLowerCase()
-        const nickname   = String(c.nickname ?? '').toLowerCase()
-        const mobile     = String(c.mobile ?? '').toLowerCase()
-        const email      = String(c.email ?? '').toLowerCase()
-        const badge      = String(c.badgeNumber ?? '').toLowerCase()
+        const fullName = String(c.fullName).toLowerCase()
+        const nickname = String(c.nickname ?? '').toLowerCase()
+        const mobile   = String(c.mobile ?? '').toLowerCase()
+        const email    = String(c.email ?? '').toLowerCase()
+        const badge    = String(c.badgeNumber ?? '').toLowerCase()
 
         const match =
           fullName.includes(q) ||
@@ -47,31 +47,26 @@ export function useCustomerFilters(customers: Customer[]) {
         if (!match) return false
       }
 
-      // 2) expired / soon expiring toggles
+      // 2) bill expiry filters
       if (filterExpired && !(c.billExpiry && c.billExpiry < now)) return false
-      if (
-        filterSoonExpiring &&
-        !(c.billExpiry && c.billExpiry > now && c.billExpiry <= soon)
-      ) {
-        return false
-      }
+      if (filterSoonExpiring && !(c.billExpiry && c.billExpiry > now && c.billExpiry <= soon)) return false
 
-      // 3) age range filter
+      // 3) age range
       if (ageRange) {
-        const age = Math.floor(
-          (Date.now() - c.dateOfBirth.getTime()) /
-            (1000 * 60 * 60 * 24 * 365)
-        )
+        const age = Math.floor((Date.now() - c.dateOfBirth.getTime()) / (1000 * 60 * 60 * 24 * 365))
         if (age < ageRange[0] || age > ageRange[1]) return false
       }
 
-      // 4) license type & original region
+      // 4) license & region
       if (filterLicenseType && c.licenseType !== filterLicenseType) return false
-      if (filterOriginalRegion && c.originalRegion !== filterOriginalRegion)
-        return false
+      if (filterOriginalRegion && c.originalRegion !== filterOriginalRegion) return false
 
-      // 5) status filter
+      // 5) status
       if (filterStatus && c.status !== filterStatus) return false
+
+      // 6) approval filters
+      if (approvalFilter === 'pending' && !c.pendingApproval) return false
+      if (approvalFilter === 'rejected' && (c.pendingApproval || !c.pendingUpdates || Object.keys(c.pendingUpdates).length === 0)) return false
 
       return true
     })
@@ -84,6 +79,7 @@ export function useCustomerFilters(customers: Customer[]) {
     filterLicenseType,
     filterOriginalRegion,
     filterStatus,
+    approvalFilter,
   ])
 
   return {
@@ -101,6 +97,8 @@ export function useCustomerFilters(customers: Customer[]) {
     setFilterOriginalRegion,
     filterStatus,
     setFilterStatus,
+    approvalFilter,
+    setApprovalFilter,
     filteredCustomers,
   }
 }

@@ -35,12 +35,15 @@ import financeCategoryService from '../services/financeCategory.service';
 interface InvoicesProps {
   filterByBadge?: string;
   memberMode?: boolean;
+  /** When rendering inside Member Portal, pass the exact customerId for server-side filtering */
+  memberCustomerId?: string;
 }
 
-const Invoices: React.FC<InvoicesProps> = ({ filterByBadge, memberMode = false }) => {
+const Invoices: React.FC<InvoicesProps> = ({ filterByBadge, memberMode = false, memberCustomerId }) => {
   // ── Data Hooks ──
   const { customers, loading: customersLoading } = useCustomers();
-  const { invoices, loading: invoicesLoading } = useInvoices();
+const { invoices, loading: invoicesLoading } = useInvoices({ customerId: memberMode ? (memberCustomerId || null) : undefined });
+
   const { users, loading: usersLoading } = useUsers();
   const { formatCurrency } = useFormattedDisplay();
   const { can } = usePermissions();
@@ -66,12 +69,8 @@ const Invoices: React.FC<InvoicesProps> = ({ filterByBadge, memberMode = false }
   } = useInvoiceFilters(invoices);
 
   // ── Summary Totals ── (use filtered if memberMode)
-  const sourceInvoices = memberMode
-    ? filteredInvoices.filter(inv => {
-        const cust = customers.find(c => c.badgeNumber === filterByBadge);
-        return cust ? inv.customerId === cust.id : false;
-      })
-    : filteredInvoices;
+const sourceInvoices: Invoice[] = filteredInvoices; // already server-filtered in memberMode
+
 
   const totalInvoicesAmount = sourceInvoices.reduce((sum, i) => sum + i.total, 0);
   const totalPaidAmount     = sourceInvoices.reduce((sum, i) => sum + i.paidAmount, 0);
@@ -198,10 +197,18 @@ const Invoices: React.FC<InvoicesProps> = ({ filterByBadge, memberMode = false }
     );
   }
 
+  // right after your other early loading checks:
+if (memberMode && !memberCustomerId) {
+  return (
+    <div className="p-6 text-center text-red-600">
+      Your session is missing an ID. Please sign in again.
+    </div>
+  );
+}
+
+
   // ── Member Filtering ──
-  const memberCustomers = filterByBadge
-    ? customers.filter(c => c.badgeNumber === filterByBadge)
-    : customers;
+
 
   // ── Render ──
   return (
@@ -211,12 +218,15 @@ const Invoices: React.FC<InvoicesProps> = ({ filterByBadge, memberMode = false }
       <div className="flex justify-between items-center">
         <h1 className="text-2xl font-bold">Claims</h1>
         <div className="flex space-x-2">
+          { (user?.role === 'manager' || memberMode) && (
+  <button onClick={handleGenerateBulkPDF} className="inline-flex items-center px-4 py-2 border rounded-md text-sm bg-white hover:bg-gray-50">
+    <FileText className="h-5 w-5 mr-2" /> Generate PDF
+  </button>
+)}
+
           {/* Manager Bulk PDF & Export & Manage Categories */}
           {!memberMode && user?.role === 'manager' && (
             <>
-              <button onClick={handleGenerateBulkPDF} className="inline-flex items-center px-4 py-2 border rounded-md text-sm bg-white hover:bg-gray-50">
-                <FileText className="h-5 w-5 mr-2" /> Generate PDF
-              </button>
               <button onClick={handleExport} className="inline-flex items-center px-4 py-2 border rounded-md text-sm bg-white hover:bg-gray-50">
                 <Download className="h-5 w-5 mr-2" /> Export
               </button>
@@ -232,40 +242,42 @@ const Invoices: React.FC<InvoicesProps> = ({ filterByBadge, memberMode = false }
             </button>
           )}
           {/* Member Export */}
-          {memberMode && (
+          {/* {memberMode && (
             <button onClick={handleExport} className="inline-flex items-center px-4 py-2 border rounded-md text-sm bg-white hover:bg-gray-50">
               <Download className="h-5 w-5 mr-2" /> Export
             </button>
-          )}
+          )} */}
         </div>
       </div>
 
       {/* Summary Cards (admin only) */}
       {!memberMode && can('finance','cards') && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-white p-4 rounded-lg shadow">
-            <div className="flex items-center">
-              <PoundSterling className="h-6 w-6 text-primary mr-2" />
-              <h4 className="text-sm font-semibold text-gray-600">Total Claims</h4>
-            </div>
-            <p className="mt-2 text-2xl font-bold text-gray-900">{formatCurrency(totalInvoicesAmount)}</p>
-          </div>
-          <div className="bg-white p-4 rounded-lg shadow">
-            <div className="flex items-center">
-              <PoundSterling className="h-6 w-6 text-green-600 mr-2" />
-              <h4 className="text-sm font-semibold text-gray-600">Total Paid</h4>
-            </div>
-            <p className="mt-2 text-2xl font-semibold text-green-600">{formatCurrency(totalPaidAmount)}</p>
-          </div>
-          <div className="bg-white p-4 rounded-lg shadow">
-            <div className="flex items-center">
-              <PoundSterling className="h-6 w-6 text-amber-600 mr-2" />
-              <h4 className="text-sm font-semibold text-gray-600">Total Owing</h4>
-            </div>
-            <p className="mt-2 text-2xl font-semibold text-amber-600">{formatCurrency(totalOwingAmount)}</p>
-          </div>
-        </div>
-      )}
+  <div className="grid grid-cols-1 min-[380px]:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
+    <div className="bg-white p-4 sm:p-5 rounded-lg shadow-sm">
+      <div className="flex items-center">
+        <PoundSterling className="h-6 w-6 sm:h-7 sm:w-7 text-primary mr-2" />
+        <h4 className="text-xs sm:text-sm font-semibold text-gray-600">Total Claims</h4>
+      </div>
+      <p className="mt-2 text-lg sm:text-2xl font-bold text-gray-900">{formatCurrency(totalInvoicesAmount)}</p>
+    </div>
+
+    <div className="bg-white p-4 sm:p-5 rounded-lg shadow-sm">
+      <div className="flex items-center">
+        <PoundSterling className="h-6 w-6 sm:h-7 sm:w-7 text-green-600 mr-2" />
+        <h4 className="text-xs sm:text-sm font-semibold text-gray-600">Total Paid</h4>
+      </div>
+      <p className="mt-2 text-lg sm:text-2xl font-semibold text-green-600">{formatCurrency(totalPaidAmount)}</p>
+    </div>
+
+    <div className="bg-white p-4 sm:p-5 rounded-lg shadow-sm">
+      <div className="flex items-center">
+        <PoundSterling className="h-6 w-6 sm:h-7 sm:w-7 text-amber-600 mr-2" />
+        <h4 className="text-xs sm:text-sm font-semibold text-gray-600">Total Owing</h4>
+      </div>
+      <p className="mt-2 text-lg sm:text-2xl font-semibold text-amber-600">{formatCurrency(totalOwingAmount)}</p>
+    </div>
+  </div>
+)}
 
       {/* Filters */}
       <InvoiceFilters
@@ -286,7 +298,7 @@ const Invoices: React.FC<InvoicesProps> = ({ filterByBadge, memberMode = false }
         customers={customers}
         users={users}
         onView={inv => setSelectedInvoice(inv)}
-        onGenerateDocument={memberMode ? undefined : handleGenerateDocument}
+        onGenerateDocument={handleGenerateDocument}          // ← was conditionally undefined
         onViewDocument={handleViewDocument}
         onApprove={memberMode ? undefined : inv => setApprovingInvoice(inv)}
         onEdit={memberMode ? undefined : inv => setEditingInvoice(inv)}
@@ -294,6 +306,7 @@ const Invoices: React.FC<InvoicesProps> = ({ filterByBadge, memberMode = false }
         onRecordPayment={memberMode ? undefined : inv => setPayingInvoice(inv)}
         onDeletePayment={memberMode ? undefined : handleDeletePayment}
       />
+
 
       {/* Create Claim Modal */}
       {!memberMode && (
@@ -309,6 +322,7 @@ const Invoices: React.FC<InvoicesProps> = ({ filterByBadge, memberMode = false }
             invoice={selectedInvoice}
             customer={customers.find(c => c.id === selectedInvoice.customerId)!}
             users={users}
+            memberMode={memberMode} // ✅ Pass the flag here
             onDownload={() => handleViewDocument(selectedInvoice)}
           />
         )}

@@ -25,6 +25,8 @@ export default function CustomerDetails({ customer }: Props) {
     (Date.now() - customer.dateOfBirth.getTime()) / (1000 * 60 * 60 * 24 * 365)
   );
 
+  const joined = customer.joinedDate || customer.createdAt;
+
   return (
     <div className="space-y-6">
       {/* Header + Photo */}
@@ -91,8 +93,8 @@ export default function CustomerDetails({ customer }: Props) {
           <p>{format(customer.dateOfBirth, 'dd/MM/yyyy')}</p>
         </div>
         <div>
-          <h3 className="form-label">Joined</h3>
-          <p>{format(customer.createdAt, 'dd/MM/yyyy')}</p>
+           <h3 className="form-label">Joined</h3>
+          <p>{format(joined, 'dd/MM/yyyy')}</p>
         </div>
         <div>
           <h3 className="form-label">License Type</h3>

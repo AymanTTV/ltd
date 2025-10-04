@@ -1,4 +1,3 @@
-// src/components/pdf/documents/FinanceDocument.tsx
 import React from 'react';
 import {
   Document,
@@ -11,6 +10,7 @@ import {
 import { Transaction, Customer } from '../../../types'; // Removed Vehicle import
 import { format } from 'date-fns'; // Corrected import statement
 import { styles as globalStyles } from '../styles';
+import logoBase64 from '../../../assets/logo.png?base64'; // ✅ embed as data URL (Vite)
 
 interface FinanceDocumentProps {
   data:
@@ -23,6 +23,9 @@ interface FinanceDocumentProps {
     fullName?: string;
     phone?: string;
     email?: string;
+
+    // NEW: finance terms field (flat, as requested)
+    financeTerms?: string;
   };
   customers: Customer[]; // Added customers prop to get badge number
 }
@@ -117,19 +120,20 @@ const FinanceDocument: React.FC<FinanceDocumentProps> = ({
 
   // Function to get customer badge number
   const getCustomerBadgeNumber = (customerId?: string) => {
-    if (customerId && customers) { // Added check for customers array
+    if (customerId && customers) {
       const customer = customers.find((c) => c.id === customerId);
       return customer?.badgeNumber || 'N/A';
     }
     return 'N/A';
   };
 
+  // ✅ Use uploaded URL if present; else embed base64 logo
+  const headerLogo = (companyDetails && companyDetails.logoUrl) || logoBase64;
+
   const Header = () => (
     <View style={globalStyles.header} fixed>
       <View style={globalStyles.headerLeft}>
-        {companyDetails.logoUrl && (
-          <Image src={companyDetails.logoUrl} style={globalStyles.logo} />
-        )}
+        {headerLogo ? <Image src={headerLogo} style={globalStyles.logo} /> : null}
       </View>
       <View style={globalStyles.headerRight}>
         <Text style={globalStyles.companyName}>
@@ -166,20 +170,13 @@ const FinanceDocument: React.FC<FinanceDocumentProps> = ({
               {tx.customerName || 'N/A'}
             </Text>
           </View>
-          {/* Added Customer Badge Number */}
+          {/* Customer Badge Number */}
           <View style={localStyles.summaryRow}>
             <Text style={localStyles.summaryLabel}>Customer Badge No.:</Text>
             <Text style={localStyles.summaryValue}>
               {getCustomerBadgeNumber(tx.customerId)}
             </Text>
           </View>
-          {/* Removed Vehicle Reg */}
-          {/* <View style={localStyles.summaryRow}>
-            <Text style={localStyles.summaryLabel}>Vehicle Reg:</Text>
-            <Text style={localStyles.summaryValue}>
-              {getReg(tx)}
-            </Text>
-          </View> */}
           <View style={localStyles.summaryRow}>
             <Text style={localStyles.summaryLabel}>Category:</Text>
             <Text style={localStyles.summaryValue}>
@@ -192,7 +189,7 @@ const FinanceDocument: React.FC<FinanceDocumentProps> = ({
               {formatDate(tx.date)}
             </Text>
           </View>
-          {/* Description row restored to original two-column layout */}
+          {/* Description */}
           <View style={localStyles.summaryRow}>
             <Text style={localStyles.summaryLabel}>Description:</Text>
             <Text style={localStyles.summaryValue}>
@@ -270,6 +267,14 @@ const FinanceDocument: React.FC<FinanceDocumentProps> = ({
           </View>
         </View>
 
+        {/* ▼ Terms & Conditions (Finance) */}
+        {companyDetails.financeTerms ? (
+          <View style={globalStyles.sectionBreak} wrap={false}>
+            <Text style={globalStyles.sectionTitle}>Terms & Conditions</Text>
+            <Text style={globalStyles.text}>{companyDetails.financeTerms}</Text>
+          </View>
+        ) : null}
+
         <View style={globalStyles.footer} fixed>
           <Text style={globalStyles.footerText}>
             LONDON TAXI ASSOCIATION | Registered in England and Wales | Company No. 11587523 Registered Office: United House, 39-41 North Road, London, N7 9DP
@@ -277,15 +282,14 @@ const FinanceDocument: React.FC<FinanceDocumentProps> = ({
           <Text
             style={globalStyles.pageNumber}
             render={({ pageNumber, totalPages }) =>
-              `Page ${pageNumber} of ${totalPages}`
-            }
+              `Page ${pageNumber} of ${totalPages}`}
           />
         </View>
       </Page>
     );
   };
 
-  // bulk pages renderer
+  // render one page of transactions (bulk)
   const renderTransactionsPage = (
     pageTxs: Transaction[],
     pageNum: number,
@@ -371,36 +375,36 @@ const FinanceDocument: React.FC<FinanceDocumentProps> = ({
           }}
         >
           <Text
-            style={{ ...localStyles.tableCell, width: '15%' }} // Adjusted width
+            style={{ ...localStyles.tableCell, width: '15%' }}
           >
             Type
           </Text>
           <Text
-            style={{ ...localStyles.tableCell, width: '20%' }} // Adjusted width
+            style={{ ...localStyles.tableCell, width: '20%' }}
           >
             Category
           </Text>
           <Text
-            style={{ ...localStyles.tableCell, width: '25%' }} // Adjusted width
+            style={{ ...localStyles.tableCell, width: '25%' }}
           >
             Customer
           </Text>
           <Text
             style={{
               ...localStyles.tableCell,
-              width: '15%', // Adjusted width
+              width: '15%',
               textAlign: 'right',
             }}
           >
             Amount
           </Text>
           <Text
-            style={{ ...localStyles.tableCell, width: '10%' }} // Adjusted width
+            style={{ ...localStyles.tableCell, width: '10%' }}
           >
             Status
           </Text>
           <Text
-            style={{ ...localStyles.tableCell, width: '15%' }} // Adjusted width
+            style={{ ...localStyles.tableCell, width: '15%' }}
           >
             Date
           </Text>
@@ -426,7 +430,7 @@ const FinanceDocument: React.FC<FinanceDocumentProps> = ({
               {tx.category}
             </Text>
             <Text
-              style={{ ...localStyles.tableCell, width: '25%' }} // Adjusted width
+              style={{ ...localStyles.tableCell, width: '25%' }}
             >
               {tx.customerName || 'N/A'}
               {tx.customerId && customers.find(c => c.id === tx.customerId)?.badgeNumber && (
@@ -438,7 +442,7 @@ const FinanceDocument: React.FC<FinanceDocumentProps> = ({
             <Text
               style={{
                 ...localStyles.tableCell,
-                width: '15%', // Adjusted width
+                width: '15%',
                 textAlign: 'right',
                 color:
                   tx.type === 'income'
@@ -449,20 +453,28 @@ const FinanceDocument: React.FC<FinanceDocumentProps> = ({
               {formatCurrency(tx.amount ?? 0)}
             </Text>
             <Text
-              style={{ ...localStyles.tableCell, width: '10%' }} // Adjusted width
+              style={{ ...localStyles.tableCell, width: '10%' }}
             >
               {tx.paymentStatus
                 ?.replace('_', ' ')
                 .toUpperCase() || 'N/A'}
             </Text>
             <Text
-              style={{ ...localStyles.tableCell, width: '15%' }} // Adjusted width
+              style={{ ...localStyles.tableCell, width: '15%' }}
             >
               {formatDate(tx.date)}
             </Text>
           </View>
         ))}
       </View>
+
+      {/* ▼ Terms & Conditions (Finance) — only on the last page */}
+      {pageNum === totalPages && companyDetails.financeTerms ? (
+        <View style={globalStyles.sectionBreak} wrap={false}>
+          <Text style={globalStyles.sectionTitle}>Terms & Conditions</Text>
+          <Text style={globalStyles.text}>{companyDetails.financeTerms}</Text>
+        </View>
+      ) : null}
 
       <View style={globalStyles.footer} fixed>
         <Text style={globalStyles.footerText}>
@@ -480,8 +492,8 @@ const FinanceDocument: React.FC<FinanceDocumentProps> = ({
 
   // bulk pages renderer
   const renderBulk = () => {
-    const firstCount = 5; // Changed from 4 to 6
-    const perPage = 7; // Changed from 4 to 8
+    const firstCount = 5;
+    const perPage = 7;
     const pages: React.ReactNode[] = [];
     let rem = [...transactions];
 

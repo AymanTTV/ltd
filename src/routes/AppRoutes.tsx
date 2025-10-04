@@ -24,6 +24,9 @@ const Invoices    = lazy(() => import('../pages/Invoices'));
 const Customers   = lazy(() => import('../pages/Customers'));
 const Users       = lazy(() => import('../pages/Users'));
 const Company     = lazy(() => import('../pages/CompanyManagers'));
+const BulkEmail             = lazy(() => import('../pages/BulkEmail'));
+const WhatsappCommunication = lazy(() => import('../pages/WhatsappCommunication'));
+
 
 // — Member Pages —
 const MemberAuth      = lazy(() => import('../pages/members/MembersAuth'));
@@ -33,6 +36,10 @@ const MemberDashboard = lazy(() => import('../pages/members/MemberDashboard'));
 const MemberProfile   = lazy(() => import('../pages/members/MemberProfile'));
 const MemberFinance   = lazy(() => import('../pages/members/MemberFinance'));
 const MemberClaims    = lazy(() => import('../pages/members/MemberClaims'));
+
+// ⬇️ ADD THESE TWO LINES
+const MemberForgot    = lazy(() => import('../pages/members/ForgotPassword'));
+const MemberReset     = lazy(() => import('../pages/members/ResetPassword'));
 
 export default function AppRoutes() {
   // pull our badgeNumber out of localStorage for the member
@@ -95,6 +102,27 @@ export default function AppRoutes() {
             </ProtectedRoute>
           }
         />
+
+        {/* ✅ Bulk Email (permission: bulkEmail.view) */}
+<Route
+  path={ROUTES.BULK_EMAIL}
+  element={
+    <ProtectedRoute requiredPermission={{ module: 'bulkEmail', action: 'view' }}>
+      <Layout><BulkEmail /></Layout>
+    </ProtectedRoute>
+  }
+/>
+
+{/* ✅ WhatsApp Communication (permission: whatsapp.view) */}
+<Route
+  path={ROUTES.WHATSAPP}
+  element={
+    <ProtectedRoute requiredPermission={{ module: 'whatsapp', action: 'view' }}>
+      <Layout><WhatsappCommunication /></Layout>
+    </ProtectedRoute>
+  }
+/>
+
         <Route
           path={ROUTES.USERS}
           element={
@@ -118,20 +146,20 @@ export default function AppRoutes() {
         <Route path="/members/auth"     element={<MemberAuth />} />
         <Route path="/members/login"    element={<MemberLogin />} />
         <Route path="/members/register" element={<MemberRegister />} />
+        {/* ⬇️ ADD THESE TWO ROUTES (public) */}
+<Route path="/members/forgot"   element={<MemberForgot />} />
+<Route path="/members/reset"    element={<MemberReset />} />
 
         <Route
-          path="/members/dashboard"
-          element={
-            <RequireMember>
-              <MemberLayout>
-                <MemberDashboard
-                  filterByBadge={badgeNumber}
-                  memberMode
-                />
-              </MemberLayout>
-            </RequireMember>
-          }
-        />
+  path="/members/dashboard"
+  element={
+    <RequireMember>
+      <MemberLayout>
+        <MemberDashboard />
+      </MemberLayout>
+    </RequireMember>
+  }
+/>
 
         <Route
           path="/members/finance"

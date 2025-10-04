@@ -1,7 +1,7 @@
 // src/pages/Login.tsx
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { signInWithEmailAndPassword } from 'firebase/auth';
+import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import { Car, Mail, Lock, Loader } from 'lucide-react';
@@ -9,9 +9,9 @@ import toast from 'react-hot-toast';
 import ForgotPassword from '../components/auth/ForgotPassword';
 
 const Login: React.FC = () => {
-  const [email, setEmail]               = useState('');
-  const [password, setPassword]         = useState('');
-  const [loading, setLoading]           = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const navigate = useNavigate();
 
@@ -22,11 +22,21 @@ const Login: React.FC = () => {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const userDoc = await getDoc(doc(db, 'users', userCredential.user.uid));
       if (userDoc.exists()) {
+        const userData = userDoc.data();
+
+        // 🚫 Block members from using admin login
+        if (userData.role === 'member') {
+          toast.error('Access denied. Use the Member Portal to log in.');
+          await signOut(auth);
+          setLoading(false);
+          return;
+        }
+
         toast.success('Welcome back!');
         navigate('/');
       } else {
         toast.error('User data not found');
-        auth.signOut();
+        await signOut(auth);
       }
     } catch (error: any) {
       console.error('Login error:', error);
@@ -52,8 +62,8 @@ const Login: React.FC = () => {
       <div className="flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-8 bg-gray-50">
         <div className="max-w-md w-full space-y-8">
           <h1 className="mt-6 text-3xl font-extrabold text-primary text-center text-lta-text">
-              SOMCAB
-            </h1>
+            SOMCAB
+          </h1>
           <div className="text-center">
             <div className="flex justify-center">
               <Car className="h-12 w-12 text-primary" />
@@ -91,7 +101,6 @@ const Login: React.FC = () => {
                 <div className="absolute left-0 top-1/2 transform -translate-y-1/2 pl-3 flex items-center pointer-events-none">
                   <Lock className="h-5 w-5 text-gray-400" />
                 </div>
-                
                 <input
                   id="password"
                   name="password"
@@ -116,7 +125,6 @@ const Login: React.FC = () => {
               </button>
             </div>
 
-
             <div className="flex items-center justify-end">
               <button
                 type="button"
@@ -126,8 +134,6 @@ const Login: React.FC = () => {
                 Forgot your password?
               </button>
             </div>
-
-            
 
             <div>
               <button

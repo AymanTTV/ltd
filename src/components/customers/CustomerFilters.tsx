@@ -13,7 +13,6 @@ export const STATUSES: Status[] = [
   'KOL',
 ]
 
-// must match Customer.originalRegion
 const REGIONS: Customer['originalRegion'][] = [
   'NORTH LONDON',
   'NORTH WEST',
@@ -46,6 +45,9 @@ interface Props {
 
   filterSoonExpiring: boolean
   onFilterSoonExpiring: (b: boolean) => void
+
+  approvalFilter: 'all' | 'pending' | 'rejected'
+  onApprovalFilterChange: (val: 'all' | 'pending' | 'rejected') => void
 }
 
 export default function CustomerFilters({
@@ -63,6 +65,8 @@ export default function CustomerFilters({
   onFilterExpired,
   filterSoonExpiring,
   onFilterSoonExpiring,
+  approvalFilter,
+  onApprovalFilterChange,
 }: Props) {
   const minAge = ageRange?.[0] ?? ''
   const maxAge = ageRange?.[1] ?? ''
@@ -70,7 +74,7 @@ export default function CustomerFilters({
   return (
     <div className="space-y-4">
       {/* first row: Search / Status / License Type */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-4 gap-4">
         {/* Search */}
         <div>
           <label className="form-label">Search</label>
@@ -93,9 +97,7 @@ export default function CustomerFilters({
           >
             <option value="">All</option>
             {STATUSES.map(s => (
-              <option key={s} value={s}>
-                {s}
-              </option>
+              <option key={s} value={s}>{s}</option>
             ))}
           </select>
         </div>
@@ -113,9 +115,23 @@ export default function CustomerFilters({
             <option value="Yellow">Yellow</option>
           </select>
         </div>
+
+        {/* Approval Status */}
+        <div>
+          <label className="form-label">Approval Status</label>
+          <select
+            className="form-select"
+            value={approvalFilter}
+            onChange={e => onApprovalFilterChange(e.target.value as 'all' | 'pending' | 'rejected')}
+          >
+            <option value="all">All</option>
+            <option value="pending">Waiting for Approval</option>
+            <option value="rejected">Rejected Updates</option>
+          </select>
+        </div>
       </div>
 
-      {/* second row: Region / Age Range / Expiration Toggles */}
+      {/* second row: Region / Age Range / Expiration */}
       <div className="grid grid-cols-3 gap-4">
         {/* Region */}
         <div>
@@ -127,9 +143,7 @@ export default function CustomerFilters({
           >
             <option value="">All</option>
             {REGIONS.map(region => (
-              <option key={region} value={region}>
-                {region}
-              </option>
+              <option key={region} value={region}>{region}</option>
             ))}
           </select>
         </div>

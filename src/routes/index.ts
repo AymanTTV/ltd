@@ -25,11 +25,13 @@ export const ROUTES = {
   USERS: '/users',
   CUSTOMERS: '/customers',
   CHAT: '/chat',
+  BULK_EMAIL: '/bulk-email',
+  WHATSAPP: '/whatsapp',
   SKYLINE_INCOME_EXPENSE: '/skyline-caps/income-expense',
   SKYLINE_PETTY_CASH: '/skyline-caps/aie-petty-cash',
   DRIVER_PAY: '/skyline-caps/driver-pay',
   VAT_RECORD: '/finance/vat-records',
-  BULK_EMAIL: '/bulk-email',
+  
   COMPANY_MANAGERS: '/company-managers',
   COMPANY: '/company',
   SHARE: '/share',
@@ -56,10 +58,12 @@ export const ROUTE_PERMISSIONS = {
   [ROUTES.SKYLINE_PETTY_CASH]:      { module: 'driverPay', action: 'view' },
   [ROUTES.DRIVER_PAY]:      { module: 'driverPay', action: 'view' },
   [ROUTES.VAT_RECORD]:      { module: 'vatRecord', action: 'view' },
-  [ROUTES.BULK_EMAIL]:      { module: 'users', action: 'view' },
+  
   [ROUTES.COMPANY_MANAGERS]:{ module: 'users', action: 'view' },
   [ROUTES.COMPANY]:         { module: 'company', action: 'view' },
   [ROUTES.SHARE]:           { module: 'share', action: 'view' },
+  [ROUTES.BULK_EMAIL]: { module: 'bulkEmail', action: 'view' }, // ⬅️ fix target module
+  [ROUTES.WHATSAPP]:   { module: 'whatsapp',  action: 'view' }, // ⬅️ add this
   [ROUTES.VD_INVOICE]:      { module: 'claims', action: 'view' },
 } as const;
 
@@ -88,7 +92,9 @@ export const ROUTE_METADATA = {
   [ROUTES.SKYLINE_INCOME_EXPENSE]: { title: 'Income & Expense', icon: 'Building' },
   [ROUTES.SKYLINE_PETTY_CASH]:     { title: 'Petty Cash',      icon: 'Building' },
   [ROUTES.DRIVER_PAY]:         { title: 'Driver Pay',      icon: 'Truck' },
-  [ROUTES.BULK_EMAIL]:         { title: 'Bulk Email',      icon: 'Mail' },
+  
+  [ROUTES.BULK_EMAIL]: { title: 'Bulk Email',  icon: 'Mail' },
+  [ROUTES.WHATSAPP]:   { title: 'WhatsApp',    icon: 'MessageSquareText' },
   [ROUTES.SHARE]:              { title: 'Share',           icon: 'Share2' },
 } as const;
 

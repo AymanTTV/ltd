@@ -1,4 +1,3 @@
-// src/hooks/useCustomers.ts
 import { useState, useEffect, useCallback } from 'react';
 import { collection, query, onSnapshot, getDocs, orderBy } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -21,6 +20,9 @@ export const useCustomers = () => {
     const snap = await getDocs(q);
     const data = snap.docs.map(docSnap => {
       const d = docSnap.data() as any;
+      const createdAt = parseDate(d.createdAt);
+      const updatedAt = parseDate(d.updatedAt);
+
       return {
         id: docSnap.id,
         fullName: d.fullName,
@@ -30,6 +32,7 @@ export const useCustomers = () => {
         email: d.email,
         address: d.address,
         dateOfBirth: parseDate(d.dateOfBirth),
+        joinedDate: d.joinedDate ? parseDate(d.joinedDate) : createdAt, // ✅ NEW
         billExpiry: d.billExpiry ? parseDate(d.billExpiry) : undefined,
         badgeNumber: d.badgeNumber,
         status: (d.status as Customer['status']) || 'ACTIVE',
@@ -40,10 +43,14 @@ export const useCustomers = () => {
         billDocumentUrl: d.billDocumentUrl,
         licenseType: d.licenseType,
         originalRegion: d.originalRegion,
-        createdAt: parseDate(d.createdAt),
-        updatedAt: parseDate(d.updatedAt),
+        createdAt,
+        updatedAt,
+        accountCreated: d.accountCreated || false,
+        licenseFrontUrl: d.licenseFrontUrl,  // keep if you still show them
+        licenseBackUrl: d.licenseBackUrl,    // keep if you still show them
       } as Customer;
     });
+
     setCustomers(data);
     setLoading(false);
   }, []);

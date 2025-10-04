@@ -27,6 +27,8 @@ interface CompanySettings {
   privacyPolicy: string;
   dataProtectionPolicy: string;
   disclaimerText: string;
+  financeTerms: string;       // <— add
+  invoiceTerms: string;       // <— add (rename to claimTerms if you prefer)
   signature: string;
 }
 
@@ -52,6 +54,8 @@ const CompanyDetails: React.FC = () => {
     privacyPolicy: '',
     dataProtectionPolicy: '',
     customerTerms: '',
+    financeTerms: '',  // <— add
+  invoiceTerms: '',  // <— add
     disclaimerText: '',
     signature: '',
   });
@@ -282,23 +286,58 @@ const CompanyDetails: React.FC = () => {
           />
         </div>
 
-        {/* Customer Documents */}
-          <div className="border border-gray-200 rounded-md p-5 bg-gray-50">
-            <h4 className="text-xl font-semibold text-gray-800 mb-5 border-b pb-3">Customer Documents Terms</h4>
-            <div className="space-y-6">
-              <div className="pt-4">
-                <label className="block text-base font-medium text-gray-700 mb-2">Customer Terms</label>
-                <textarea
-                  value={formData.customerTerms}
-                  onChange={(e) => setFormData({ ...formData, customerTerms: e.target.value })}
-                  rows={10}
-                  className={getBorderClasses(true)} // Apply cycling border
-                  disabled={!editing}
-                  placeholder="Enter terms for Customer documents..."
-                />
-              </div>
-            </div>
-          </div>
+       {/* Documents Terms (full-width like Additional Terms) */}
+<div className="border border-gray-200 rounded-md p-5 bg-gray-50">
+  <h4 className="text-xl font-semibold text-gray-800 mb-5 border-b pb-3">
+    Documents Terms
+  </h4>
+
+  <div className="space-y-6">
+    <div>
+      <label className="block text-base font-medium text-gray-700 mb-2">
+        Customer Terms
+      </label>
+      <textarea
+        value={formData.customerTerms}
+        onChange={(e) => setFormData({ ...formData, customerTerms: e.target.value })}
+        rows={10}
+        className={getBorderClasses(true)}
+        disabled={!editing}
+        placeholder="Enter terms for Customer documents..."
+      />
+    </div>
+
+    <div>
+      <label className="block text-base font-medium text-gray-700 mb-2">
+        Finance Terms
+      </label>
+      <textarea
+        value={formData.financeTerms}
+        onChange={(e) => setFormData({ ...formData, financeTerms: e.target.value })}
+        rows={10}
+        className={getBorderClasses(true)}
+        disabled={!editing}
+        placeholder="Enter terms for Finance documents..."
+      />
+    </div>
+
+    <div>
+      <label className="block text-base font-medium text-gray-700 mb-2">
+        Claim / Invoice Terms
+      </label>
+      <textarea
+        value={formData.invoiceTerms}
+        onChange={(e) => setFormData({ ...formData, invoiceTerms: e.target.value })}
+        rows={10}
+        className={getBorderClasses(true)}
+        disabled={!editing}
+        placeholder="Enter terms for Invoice/Claim documents..."
+      />
+    </div>
+  </div>
+</div>
+
+
 
         {/* Additional Terms */}
         <div className="border border-gray-200 rounded-md p-5 bg-gray-50">

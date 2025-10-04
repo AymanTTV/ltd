@@ -19,6 +19,7 @@ interface FinanceHeaderProps {
   onTypeChange: (type: 'all' | 'income' | 'expense') => void;
   onManageCategories: () => void;
   onManageGroups: () => void;
+  memberMode?: boolean;
 }
 
 const FinanceHeader: React.FC<FinanceHeaderProps> = ({
@@ -36,6 +37,7 @@ const FinanceHeader: React.FC<FinanceHeaderProps> = ({
   onTypeChange,
   onManageGroups,
   onManageCategories,
+  memberMode = false,
 }) => {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -77,7 +79,7 @@ const FinanceHeader: React.FC<FinanceHeaderProps> = ({
               Export
             </button>
           )}
-          {user?.role === 'manager' && (
+          {(user?.role === 'manager' || memberMode) && (
             <button
               onClick={onGeneratePDF}
               className="inline-flex items-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50"

@@ -9,13 +9,13 @@ import {
   Users,
   MessageSquare,
   LogOut,
-  Menu,
   ChevronDown,
+  MessageSquareText,   // ⬅️ add this for WhatsApp
+  Mail,                // ⬅️ add this for Bulk Email
   Building,
 } from 'lucide-react';
 import { auth, db } from '../lib/firebase';
 import logo from '../assets/logo.png';
-import MobileMenu from './navigation/MobileMenu';
 import {
   collection,
   query,
@@ -26,6 +26,8 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { ROUTES } from '../routes';
+import BottomNav from './navigation/BottomNav';
+import { useIsMobile } from '../hooks/useIsMobile';
 
 interface NavItem {
   name: string;
@@ -40,13 +42,12 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { can } = usePermissions();
   const location = useLocation();
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
 
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [lastReadTimestamp, setLastReadTimestamp] = useState<Timestamp | null>(null);
 
-  // Listen for lastReadTimestamp for chat notifications
   useEffect(() => {
     if (!user?.id) return;
     const ref = doc(db, 'users', user.id);
@@ -56,7 +57,6 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     return () => unsub();
   }, [user?.id]);
 
-  // Listen for unread messages
   useEffect(() => {
     if (!user?.id) return;
     let q = query(collection(db, 'messages'), orderBy('timestamp', 'desc'));
@@ -96,17 +96,15 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     { name: 'Claim', href: ROUTES.INVOICES, icon: FileText, permission: { module: 'finance', action: 'view' } },
     { name: 'Members', href: ROUTES.CUSTOMERS, icon: Users, permission: { module: 'customers', action: 'view' } },
     { name: 'Chat', href: ROUTES.CHAT, icon: MessageSquare },
+    { name: 'Bulk Email', href: ROUTES.BULK_EMAIL, icon: Mail, permission: { module: 'bulkEmail', action: 'view' } },
+  { name: 'WhatsApp',   href: ROUTES.WHATSAPP,   icon: MessageSquareText, permission: { module: 'whatsapp', action: 'view' } },
     { name: 'Users', href: ROUTES.USERS, icon: Users, permission: { module: 'users', action: 'view' } },
     { name: 'Company', href: ROUTES.COMPANY, icon: Building, managerOnly: true },
   ];
 
   const navigation = rawNav.filter(item => {
-    if (item.permission && !can(item.permission.module, item.permission.action)) {
-      return false;
-    }
-    if (item.managerOnly && user?.role !== 'manager') {
-      return false;
-    }
+    if (item.permission && !can(item.permission.module, item.permission.action)) return false;
+    if (item.managerOnly && user?.role !== 'manager') return false;
     return true;
   });
 
@@ -151,9 +149,8 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
               })}
             </div>
 
-            {/* User Menu & Mobile Toggle */}
+            {/* User Menu */}
             <div className="flex items-center">
-              {/* User */}
               <div className="relative">
                 <button
                   onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
@@ -199,30 +196,18 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                   </div>
                 )}
               </div>
-
-              {/* Mobile toggle */}
-              <button
-                onClick={() => setIsMobileMenuOpen(true)}
-                className="lg:hidden ml-4 p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100"
-              >
-                <Menu className="h-6 w-6" />
-              </button>
             </div>
           </div>
         </div>
       </nav>
 
-      {/* Mobile menu */}
-      <MobileMenu
-        isOpen={isMobileMenuOpen}
-        onClose={() => setIsMobileMenuOpen(false)}
-        navigation={navigation}
-        currentPath={location.pathname}
-        unreadChatCount={unreadChatCount}
-      />
-
       {/* Main content */}
-      <main className="py-6 px-4 sm:px-6 lg:px-8">{children}</main>
+      <main className="py-6 px-4 sm:px-6 lg:px-8 pb-20">{children}</main>
+
+      {/* Mobile Bottom Navigation */}
+      {isMobile && (
+        <BottomNav navigation={navigation} unreadChatCount={unreadChatCount} />
+      )}
     </div>
   );
 };

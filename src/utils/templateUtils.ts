@@ -1,16 +1,15 @@
 // src/utils/templateUtils.ts
-
-/**
- * Replace [Placeholders] in a template string with actual values.
- */
-export function fillPlaceholders(
-  template: string,
-  context: Record<string, string>
-): string {
-  let result = template;
-  for (const key of Object.keys(context)) {
-    const re = new RegExp(`\\[${key}\\]`, 'g');
-    result = result.replace(re, context[key] ?? '');
-  }
-  return result;
+export function fillPlaceholders(tpl: string, ctx: Record<string, string>) {
+  if (!tpl) return '';
+  let out = tpl;
+  // Replace [Key] placeholders.
+  // The context key should be the string *inside* the brackets.
+  Object.entries(ctx).forEach(([key, value]) => {
+    // Create a RegExp to safely replace all occurrences of `[key]`
+    // We need to escape the key in case it contains special regex characters.
+    const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const placeholderRegex = new RegExp(`\\[${escapedKey}\\]`, 'g');
+    out = out.replace(placeholderRegex, value || ''); // Use value or empty string
+  });
+  return out;
 }

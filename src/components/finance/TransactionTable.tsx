@@ -145,11 +145,12 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
                 <button onClick={e => { e.stopPropagation(); onEdit(tx); }} title="Edit">
                   <Edit2 className="h-4 w-4 text-indigo-600 hover:text-indigo-800" />
                 </button>
-                <button onClick={e => { e.stopPropagation(); onGenerateDocument(tx); }} title="Generate Document">
-                  <FileText className="h-4 w-4 text-green-600 hover:text-green-800" />
-                </button>
+               
               </>
             )}
+             <button onClick={e => { e.stopPropagation(); onGenerateDocument(tx); }} title="Generate Document">
+                  <FileText className="h-4 w-4 text-green-600 hover:text-green-800" />
+                </button>
             {can('finance', 'delete') && (
               <button onClick={e => { e.stopPropagation(); onDelete(tx); }} title="Delete">
                 <Trash2 className="h-4 w-4 text-red-600 hover:text-red-800" />

@@ -1,4 +1,3 @@
-// src/types/customer.ts
 export type Gender = 'male' | 'female' | 'other';
 export type Status =
   | 'ACTIVE'
@@ -19,10 +18,12 @@ export interface Customer {
   email: string;
   address: string;
   dateOfBirth: Date;
+  joinedDate?: Date;            // ✅ NEW
+  accountCreated?: boolean;
   badgeNumber?: string;
   billExpiry?: Date;
-  status: Status;          // ← newly required
-  photoUrl?: string;       // ← newly read/written
+  status: Status;
+  photoUrl?: string;
   signature?: string;
   licenseFrontUrl?: string;
   licenseBackUrl?: string;

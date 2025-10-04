@@ -36,11 +36,14 @@ import ManageCategoriesModal from '../components/finance/ManageCategoriesModal';
 interface FinanceProps {
   filterByBadge?: string;
   memberMode?: boolean;
+  /** When rendering inside Member Portal, pass the exact customerId for server-side filtering */
+  memberCustomerId?: string;
 }
 
-const Finance: React.FC<FinanceProps> = ({ filterByBadge, memberMode = false }) => {
+const Finance: React.FC<FinanceProps> = ({ filterByBadge, memberMode = false, memberCustomerId }) => {
   // --- Data & Context Hooks ---
-  const { transactions, loading, error } = useFinances();
+  const { transactions, loading, error } = useFinances({ customerId: memberMode ? (memberCustomerId || null) : undefined });
+
   const { customers } = useCustomers();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const { can } = usePermissions();
@@ -107,13 +110,12 @@ const [manageOpen, setManageOpen] = useState(false);
 
   // If filtering by badge, find that member’s customer record
   const memberCustomer = filterByBadge
-    ? customers.find(c => c.badgeNumber === filterByBadge)
-    : null;
+  ? customers.find(c => String(c.badgeNumber) === String(filterByBadge))
+  : null;
+
 
   // Decide which transactions to show
-  const visibleTransactions = memberMode && memberCustomer
-    ? filteredTransactions.filter(t => t.customerId === memberCustomer.id)
-    : filteredTransactions;
+  const visibleTransactions = filteredTransactions;
 
   // --- Handlers (all original logic intact) ---
 
@@ -253,22 +255,28 @@ const [manageOpen, setManageOpen] = useState(false);
     }
   }, [user, customers]);
 
-  const handleExport = useCallback(() => {
+    const handleExport = useCallback(() => {
     try {
       toast.loading("Generating Excel file...");
-      const data = visibleTransactions.map(tx => ({
-        'Date': tx.date.toLocaleDateString(),
-        'Type': tx.type,
-        'Category': tx.category,
-        'Description': tx.description,
-        'Amount': tx.amount,
-        'Paid Amount': tx.paidAmount ?? 0,
-        'Remaining Amount': tx.remainingAmount ?? tx.amount,
-        'Payment Status': tx.paymentStatus,
-        'Customer Name': customers.find(c => c.id === tx.customerId)?.fullName || tx.customerName || 'N/A',
-        'Payment Method': tx.paymentMethod || 'N/A',
-        'Payment Reference': tx.paymentReference || 'N/A',
-      }));
+      const data = visibleTransactions.map(tx => {
+        const customer = customers.find(c => c.id === tx.customerId);
+
+        return {
+          'Date': tx.date.toLocaleDateString(),
+          'Type': tx.type,
+          'Category': tx.category,
+          'Description': tx.description,
+          'Amount': tx.amount,
+          'Paid Amount': tx.paidAmount ?? 0,
+          'Remaining Amount': tx.remainingAmount ?? tx.amount,
+          'Payment Status': tx.paymentStatus,
+          'Customer Name': customer?.fullName || tx.customerName || 'N/A',
+          'Customer Phone': customer?.mobile || customer?.phone || 'N/A', // 👈 Added field
+          'Payment Method': tx.paymentMethod || 'N/A',
+          'Payment Reference': tx.paymentReference || 'N/A',
+        };
+      });
+
       const ws = XLSX.utils.json_to_sheet(data);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Transactions');
@@ -281,6 +289,7 @@ const [manageOpen, setManageOpen] = useState(false);
       console.error(err);
     }
   }, [visibleTransactions, customers]);
+
 
   const handleImport = useCallback(async (file: File) => {
     if (!user) {
@@ -352,7 +361,7 @@ const [manageOpen, setManageOpen] = useState(false);
     <div className="space-y-6 p-4">
 
       {/* Summary */}
-      <FinancialSummary transactions={visibleTransactions} />
+      <FinancialSummary transactions={visibleTransactions} forceShow={memberMode} />
 
       {/* Header */}
       <FinanceHeader
@@ -370,6 +379,7 @@ const [manageOpen, setManageOpen] = useState(false);
         onTypeChange={setType as any}
         onManageGroups={memberMode ? undefined : () => setManageOpen(true)}
         onManageCategories={memberMode ? undefined : () => setShowCategoryModal(true)}
+        memberMode={memberMode}
       />
 
       {/* Filters */}
@@ -390,6 +400,7 @@ const [manageOpen, setManageOpen] = useState(false);
         onGroupFilterChange={setGroupFilter}
         groupOptions={groups.map(g => ({ id: g.id, name: g.name }))}
         onShowUncharged={memberMode ? undefined : () => setShowNotChargedModal(true)}
+        memberMode={memberMode}
       />
 
       {/* Table */}

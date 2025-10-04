@@ -1,7 +1,5 @@
-// src/App.tsx
-
 import React, { useState } from 'react';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './context/AuthContext';
 import { FormatProvider } from './context/FormatContext';
@@ -9,8 +7,12 @@ import AppRoutes from './routes';
 import { ToDoIcon } from './components/todo/ToDoIcon';
 import { ToDoModal } from './components/todo/ToDoModal';
 
+
+
 function AppInner() {
   const [todoOpen, setTodoOpen] = useState(false);
+  const location = useLocation();
+  const isMemberRoute = location.pathname.startsWith('/members');
 
   return (
     <>
@@ -34,9 +36,13 @@ function AppInner() {
       {/* All your routes */}
       <AppRoutes />
 
-      {/* Floating todo button + modal */}
-      <ToDoIcon onClick={() => setTodoOpen(true)} />
-      <ToDoModal open={todoOpen} onClose={() => setTodoOpen(false)} />
+      {/* Only show ToDo components if not on member routes */}
+      {!isMemberRoute && (
+        <>
+         
+          <ToDoModal open={todoOpen} onClose={() => setTodoOpen(false)} />
+        </>
+      )}
     </>
   );
 }

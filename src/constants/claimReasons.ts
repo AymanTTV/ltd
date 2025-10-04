@@ -10,6 +10,7 @@ export const APPROVED_CLAIM_REASONS = [
 
 export const REJECTED_CLAIM_REASONS = [
   "No valid medical report or DVLA letter provided",
+  " Your claim does not meet the minimum requirement of 90 days (3 months) off work and has been declined.",
   "Licence revoked due to criminal offence or misconduct",
   "Less than 90 days active membership",
   "False or tampered documents submitted",

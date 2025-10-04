@@ -35,8 +35,9 @@ const MemberDashboard: React.FC = () => {
   const { customerId } = JSON.parse(sessionStr);
 
   // fetch all, then scope to this member
-  const { transactions: allTransactions, loading: finLoading } = useFinances();
-  const { invoices:    allClaims,       loading: clLoading  } = useInvoices();
+const { transactions: allTransactions, loading: finLoading } = useFinances({ customerId });
+const { invoices:    allClaims,       loading: clLoading  } = useInvoices({ customerId });
+
   const loading = finLoading || clLoading;
 
   // only this member’s records

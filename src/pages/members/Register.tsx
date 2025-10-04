@@ -1,4 +1,3 @@
-// src/pages/members/Register.tsx
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -7,11 +6,11 @@ import {
   where,
   getDocs,
   doc,
-  updateDoc
+  setDoc,
 } from 'firebase/firestore';
 import {
   createUserWithEmailAndPassword,
-  signOut
+  signOut,
 } from 'firebase/auth';
 import { db, auth } from '../../lib/firebase';
 import toast from 'react-hot-toast';
@@ -23,59 +22,87 @@ interface MemberSession {
   fullName: string;
 }
 
+// Normalize UK number format
+const normalizePhoneNumber = (input: string): string => {
+  const cleaned = input.replace(/\s+/g, '').replace(/[-()]/g, '');
+  if (cleaned.startsWith('+44')) return cleaned;
+  if (cleaned.startsWith('0044')) return '+44' + cleaned.slice(4);
+  if (cleaned.startsWith('44')) return '+44' + cleaned.slice(2);
+  if (cleaned.startsWith('0')) return '+44' + cleaned.slice(1);
+  return cleaned;
+};
+
 const Register: React.FC = () => {
-  const [badgeNumber, setBadgeNumber]         = useState('');
-  const [memberData, setMemberData]           = useState<any>(null);
-  const [password, setPassword]               = useState('');
+  const [badgeNumber, setBadgeNumber] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [memberData, setMemberData] = useState<any>(null);
+  const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const navigate = useNavigate();
 
   const handleLookup = async () => {
-    const raw = badgeNumber.trim();
-    if (!raw) {
-      toast.error('Please enter your badge number');
-      return;
-    }
-    const badgeNum = parseInt(raw, 10);
-    if (isNaN(badgeNum)) {
-      toast.error('Badge number must be numeric');
-      return;
-    }
+  const badgeRaw = badgeNumber.trim();
+  const phoneRaw = phoneNumber.trim();
 
-    try {
-      // 1) numeric match
-      let snap = await getDocs(
-        query(collection(db, 'customers'), where('badgeNumber', '==', badgeNum))
+  if (!badgeRaw || !phoneRaw) {
+    toast.error('Please enter both badge number and phone number');
+    return;
+  }
+
+  const badgeNum = parseInt(badgeRaw, 10);
+  if (isNaN(badgeNum)) {
+    toast.error('Badge number must be numeric');
+    return;
+  }
+
+  const normalizedPhone = normalizePhoneNumber(phoneRaw);
+
+  try {
+    let snap = await getDocs(
+      query(collection(db, 'customers'), where('badgeNumber', '==', badgeNum))
+    );
+
+    if (snap.empty) {
+      snap = await getDocs(
+        query(collection(db, 'customers'), where('badgeNumber', '==', badgeRaw))
       );
-      // 2) fallback to string match
-      if (snap.empty) {
-        snap = await getDocs(
-          query(collection(db, 'customers'), where('badgeNumber', '==', raw))
-        );
-      }
-
-      if (snap.empty) {
-        toast.error('No member with this badge number');
-        return;
-      }
-
-      const docSnap = snap.docs[0];
-      const data = docSnap.data() as any;
-      if (data.status !== 'ACTIVE') {
-        toast.error('Member is not active. Please contact the admin.');
-        return;
-      }
-
-      setMemberData({ id: docSnap.id, ...data });
-    } catch (err) {
-      console.error('Lookup error:', err);
-      toast.error('Error looking up badge number');
     }
-  };
+
+    if (snap.empty) {
+      toast.error('No member with this badge number');
+      return;
+    }
+
+    const docSnap = snap.docs[0];
+    const data = docSnap.data() as any;
+
+    if (data.accountCreated) {
+      toast.error('Member is already registered. Please login instead.');
+      return;
+    }
+
+    if (data.status !== 'ACTIVE') {
+      toast.error('Member is not active. Please contact the admin.');
+      return;
+    }
+
+    const storedPhone = normalizePhoneNumber(data.mobile || '');
+    if (normalizedPhone !== storedPhone) {
+      toast.error('Phone number does not match our records');
+      return;
+    }
+
+    setMemberData({ id: docSnap.id, ...data });
+  } catch (err) {
+    console.error('Lookup error:', err);
+    toast.error('Error looking up badge and phone number');
+  }
+};
+
 
   const handleRegister = async () => {
     if (!memberData) {
-      toast.error('Please look up your badge number first');
+      toast.error('Please look up your badge number and phone first');
       return;
     }
     if (password !== confirmPassword) {
@@ -83,39 +110,28 @@ const Register: React.FC = () => {
       return;
     }
 
-    try {
-      // 1) Create Auth user (this auto‐signs you in)
-      await createUserWithEmailAndPassword(
-        auth,
-        memberData.email,
-        password
-      );
+    const email = memberData.email || `member${memberData.badgeNumber}@lta.local`;
 
-      // immediately sign out so the admin AuthContext doesn’t fire its “profile not found” toast
-      await signOut(auth);
-    } catch (err: any) {
-      console.error('Auth creation error:', err);
-      if (err.code === 'auth/email-already-in-use') {
-        toast('Email already registered—please log in', { icon: 'ℹ️' });
-        navigate('/members/login');
-      } else {
-        toast.error(`Registration failed: ${err.message}`);
-      }
-      return;
+    if (!memberData.email) {
+      toast('Member has no email — a placeholder will be used.', { icon: '⚠️' });
     }
 
     try {
-      // 2) Update Firestore record (now authenticated at the customer level)
-      await updateDoc(
-        doc(db, 'customers', memberData.id),
-        { accountCreated: true }
-      );
+      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const uid = userCredential.user.uid;
 
-      // 3) Build and store session for RequireMember
+      await setDoc(doc(db, 'customers', memberData.id), {
+        accountCreated: true,
+        uid,
+        email,
+      }, { merge: true });
+
+      await signOut(auth);
+
       const session: MemberSession = {
         badgeNumber,
         customerId: memberData.id,
-        email: memberData.email,
+        email,
         fullName: memberData.fullName,
       };
       localStorage.setItem('memberSession', JSON.stringify(session));
@@ -123,15 +139,14 @@ const Register: React.FC = () => {
       toast.success('Registration successful!');
       navigate('/members/dashboard');
     } catch (err: any) {
-      console.error('Firestore update error:', err);
-      toast.error(`Error saving profile: ${err.message}`);
+      console.error('Registration error:', err);
+      toast.error(`Registration failed: ${err.message}`);
     }
   };
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-100 px-4">
       <div className="w-full max-w-lg bg-white p-6 rounded-lg shadow-lg space-y-6">
-        {/* ← Back link */}
         <div>
           <Link
             to="/members/auth"
@@ -150,12 +165,22 @@ const Register: React.FC = () => {
               type="text"
               placeholder="Enter Badge Number"
               value={badgeNumber}
-              onChange={e => setBadgeNumber(e.target.value)}
+              onChange={(e) => setBadgeNumber(e.target.value)}
               className="w-full border px-4 py-2 rounded"
             />
+            <input
+              type="text"
+              placeholder="Enter Phone Number"
+              value={phoneNumber}
+              onChange={(e) => setPhoneNumber(e.target.value)}
+              className="w-full border px-4 py-2 rounded mt-2"
+            />
+            <p className="text-xs text-gray-500 mt-1">
+              Use the phone number registered with LTA (e.g. +447912345678 or 07912345678)
+            </p>
             <button
               onClick={handleLookup}
-              className="w-full bg-primary text-white py-2 rounded hover:bg-primary-600"
+              className="w-full bg-primary text-white py-2 rounded hover:bg-primary-600 mt-4"
             >
               Find My Info
             </button>
@@ -163,9 +188,7 @@ const Register: React.FC = () => {
         ) : (
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700">
-                Full Name
-              </label>
+              <label className="block text-sm font-medium text-gray-700">Full Name</label>
               <input
                 type="text"
                 value={memberData.fullName}
@@ -175,39 +198,38 @@ const Register: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700">
-                Email
-              </label>
+              <label className="block text-sm font-medium text-gray-700">Email</label>
               <input
                 type="email"
-                value={memberData.email}
-                disabled
-                className="w-full bg-gray-100 px-4 py-2 rounded"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700">
-                Create Password
-              </label>
-              <input
-                type="password"
-                placeholder="Password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
+                value={memberData.email || ''}
+                onChange={(e) =>
+                  setMemberData((prev: any) => ({
+                    ...prev,
+                    email: e.target.value,
+                  }))
+                }
                 className="w-full border px-4 py-2 rounded"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700">
-                Confirm Password
-              </label>
+              <label className="block text-sm font-medium text-gray-700">Create Password</label>
+              <input
+                type="password"
+                placeholder="Password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full border px-4 py-2 rounded"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700">Confirm Password</label>
               <input
                 type="password"
                 placeholder="Confirm Password"
                 value={confirmPassword}
-                onChange={e => setConfirmPassword(e.target.value)}
+                onChange={(e) => setConfirmPassword(e.target.value)}
                 className="w-full border px-4 py-2 rounded"
               />
             </div>

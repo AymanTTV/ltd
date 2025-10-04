@@ -21,7 +21,8 @@ interface FinanceFiltersProps {
   groupFilter: string;
   onGroupFilterChange: (groupId: string) => void;
   groupOptions: { id: string; name: string }[];
-  onShowUncharged: () => void; // New prop to handle modal opening
+  onShowUncharged?: () => void; // may be undefined in member mode
+  memberMode?: boolean;
 }
 
 const FinanceFilters: React.FC<FinanceFiltersProps> = ({
@@ -41,16 +42,21 @@ const FinanceFilters: React.FC<FinanceFiltersProps> = ({
   groupOptions,
   categories,
   onShowUncharged,
+  memberMode = false,
 }) => {
+  // Helper to format date to yyyy-mm-dd without timezone issues
+  const toInputDate = (d: Date | null) => (d ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) : '');
+
   return (
     <div className="space-y-4 bg-white p-4 rounded-lg shadow-sm">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+      {/* Row 1: Use 2 columns on small phones if there's room, scaling up to 3/4/5 */}
+      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
         {/* From */}
         <div>
           <label className="block text-sm font-medium text-gray-700">From</label>
           <input
             type="date"
-            value={dateRange.start ? dateRange.start.toISOString().slice(0, 10) : ''}
+            value={toInputDate(dateRange.start)}
             onChange={e =>
               onDateRangeChange({
                 start: e.target.value ? new Date(e.target.value) : null,
@@ -65,8 +71,8 @@ const FinanceFilters: React.FC<FinanceFiltersProps> = ({
           <label className="block text-sm font-medium text-gray-700">To</label>
           <input
             type="date"
-            min={dateRange.start ? dateRange.start.toISOString().slice(0, 10) : undefined}
-            value={dateRange.end ? dateRange.end.toISOString().slice(0, 10) : ''}
+            min={toInputDate(dateRange.start) || undefined}
+            value={toInputDate(dateRange.end)}
             onChange={e =>
               onDateRangeChange({
                 start: dateRange.start,
@@ -89,7 +95,7 @@ const FinanceFilters: React.FC<FinanceFiltersProps> = ({
             <option value="expense">Expense</option>
             <option value="outstanding">Outstanding</option>
             <option value="in-credit">In-Credit</option>
-            <option value="refund">Refund </option>
+            <option value="refund">Refund</option>
             <option value="outstanding_in_credit">Outstanding & In-Credit</option>
             <option value="income_in_credit">Income & In-Credit</option>
           </select>
@@ -113,7 +119,7 @@ const FinanceFilters: React.FC<FinanceFiltersProps> = ({
         </div>
         {/* Customer */}
         {onCustomerChange && (
-          <div className="xl:col-span-1">
+          <div>
             <label className="block text-sm font-medium text-gray-700">Customer</label>
             <select
               value={selectedCustomerId}
@@ -121,50 +127,61 @@ const FinanceFilters: React.FC<FinanceFiltersProps> = ({
               className="form-select mt-1 w-full"
             >
               <option value="">All Customers</option>
-              {customers && customers.map(c => (
+              {customers.map(c => (
                 <option key={c.id} value={c.id}>
-                 {c.fullName}
+                  {c.fullName}
                 </option>
               ))}
             </select>
           </div>
         )}
       </div>
-      {/* --- Second Row of Filters --- */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4 pt-4 border-t">
-        {/* Category Filter - RESTORED */}
-        <div>
-          <label className="block text-sm font-medium text-gray-700">Category</label>
-          <select
-            value={categoryFilter}
-            onChange={e => onCategoryFilterChange(e.target.value)}
-            className="form-select mt-1 w-full"
-          >
-            <option value="all">All Categories</option>
-            {categories.map(c => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
-        </div>
-        
-        {/* Group Filter - RESTORED */}
-        <div>
-          <label className="block text-sm font-medium text-gray-700">Group</label>
-          <select
-            value={groupFilter}
-            onChange={e => onGroupFilterChange(e.target.value)}
-            className="form-select mt-1 w-full"
-          >
-            <option value="all">All Groups</option>
-            {groupOptions.map(g => (
-              <option key={g.id} value={g.id}>{g.name}</option>
-            ))}
-          </select>
-        </div>
+
+      {/* Row 2: Categories & Groups */}
+      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 pt-4 border-t">
+        {/* Category */}
+        {!memberMode && (
+          <div>
+            <label className="block text-sm font-medium text-gray-700">Category</label>
+            <select
+              value={categoryFilter}
+              onChange={e => onCategoryFilterChange(e.target.value)}
+              className="form-select mt-1 w-full"
+            >
+              <option value="all">All Categories</option>
+              {categories.map(c => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {/* Group */}
+        {!memberMode && (
+          <div>
+            <label className="block text-sm font-medium text-gray-700">Group</label>
+            <select
+              value={groupFilter}
+              onChange={e => onGroupFilterChange(e.target.value)}
+              className="form-select mt-1 w-full"
+            >
+              <option value="all">All Groups</option>
+              {groupOptions.map(g => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between pt-4 border-t gap-4">
-          <div className="flex items-center gap-4">
+      {/* Action Row */}
+      <div className="flex flex-wrap items-center justify-between pt-4 border-t gap-3 sm:gap-4">
+        {!memberMode && onShowUncharged && (
+          <div className="flex items-center gap-3">
             <button
               onClick={onShowUncharged}
               className="flex items-center px-4 py-2 text-sm font-medium text-blue-600 bg-blue-50 border border-transparent rounded-md hover:bg-blue-100 transition-colors"
@@ -173,6 +190,7 @@ const FinanceFilters: React.FC<FinanceFiltersProps> = ({
               Show Not Charged Customers
             </button>
           </div>
+        )}
       </div>
     </div>
   );

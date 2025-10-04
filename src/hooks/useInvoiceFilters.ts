@@ -1,5 +1,4 @@
 // src/hooks/useInvoiceFilters.ts
-
 import { useState, useMemo } from 'react';
 import { Invoice, Customer } from '../types';
 import { isWithinInterval, isAfter } from 'date-fns';
@@ -17,31 +16,55 @@ export const useInvoiceFilters = (invoices: Invoice[], customers?: Customer[]) =
     const paymentStatuses = ['paid', 'partially_paid', 'pending', 'overdue'];
     const approvalStatuses = ['Pending', 'Approved', 'Rejected'];
 
-    return invoices.filter(invoice => {
-      // Search filter
-      const searchLower = searchQuery.toLowerCase();
-      const matchesSearch = searchQuery === "" ||
-        (invoice.customerName?.toLowerCase().includes(searchLower)) ||
-        (invoice.id.toLowerCase().includes(searchLower)) ||
-        (invoice.category.toLowerCase().includes(searchLower)) ||
-        (invoice.customCategory?.toLowerCase().includes(searchLower));
+    const q = (searchQuery || '').trim().toLowerCase();
+    // allow searching by "AIE-INV-XXXX" or just the raw id fragment
+    const normalizedIdQuery = q.replace(/^aie[-\s]?inv[-\s]?/i, '');
 
-      // Category filter
-      const matchesCategoryFilter = categoryFilter === 'all' || invoice.category === categoryFilter;
-      
-      // Date range filter
+    return invoices.filter((invoice) => {
+      // --- Search by customer, claim #, category, custom category, phone, badge ---
+      const cust = customers?.find((c) => c.id === invoice.customerId);
+
+      // text fields to search
+      const haystack: Array<string | number | undefined | null> = [
+        invoice.customerName,          // stored on invoice
+        cust?.fullName,                // canonical name
+        cust?.badgeNumber,             // badge number (customer "number")
+        cust?.mobile,                  // phone
+        cust?.email,                   // email (nice bonus)
+        invoice.id,                    // raw doc id
+        invoice.category,
+        invoice.customCategory,
+      ];
+
+      const matchesSearch =
+        q === '' ||
+        haystack.some((val) =>
+          val != null && String(val).toLowerCase().includes(q)
+        ) ||
+        // also match last 6–10 chars of id if user types only the tail
+        (normalizedIdQuery &&
+          invoice.id.toLowerCase().includes(normalizedIdQuery));
+
+      // --- Category filter ---
+      const matchesCategoryFilter =
+        categoryFilter === 'all' || invoice.category === categoryFilter;
+
+      // --- Date range filter ---
       let matchesDateRange = true;
       if (dateRange.start && dateRange.end) {
-        matchesDateRange = isWithinInterval(invoice.date, { start: dateRange.start, end: dateRange.end });
+        matchesDateRange = isWithinInterval(invoice.date, {
+          start: dateRange.start,
+          end: dateRange.end,
+        });
       }
 
-      // Status filter
+      // --- Status filter (payment + approval, with overdue special-case) ---
       let matchesStatus = true;
       if (statusFilter !== 'all') {
         if (paymentStatuses.includes(statusFilter)) {
-          // Handle special 'overdue' case
           if (statusFilter === 'overdue') {
-            matchesStatus = invoice.paymentStatus !== 'paid' && isAfter(new Date(), invoice.dueDate);
+            matchesStatus =
+              invoice.paymentStatus !== 'paid' && isAfter(new Date(), invoice.dueDate);
           } else {
             matchesStatus = invoice.paymentStatus === statusFilter;
           }
@@ -63,6 +86,6 @@ export const useInvoiceFilters = (invoices: Invoice[], customers?: Customer[]) =
     setCategoryFilter,
     dateRange,
     setDateRange,
-    filteredInvoices
+    filteredInvoices,
   };
 };

@@ -1,21 +1,46 @@
 import React, { useEffect, useState } from 'react';
-import Finance from '../Finance'; // reuses your main finance page
+import Finance from '../Finance';
 import { useNavigate } from 'react-router-dom';
 
+interface MemberSession {
+  badgeNumber: string | number;
+  customerId: string;
+  email: string;
+  fullName: string;
+}
+
 const MemberFinance = () => {
-  const [badgeNumber, setBadgeNumber] = useState<string | null>(null);
+  const [session, setSession] = useState<MemberSession | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
-    const session = localStorage.getItem('memberSession');
-    if (!session) return navigate('/members/login');
-    const { badgeNumber } = JSON.parse(session);
-    setBadgeNumber(badgeNumber);
+    const raw = localStorage.getItem('memberSession');
+    if (!raw) {
+      navigate('/members/login');
+      return;
+    }
+    try {
+      const parsed: MemberSession = JSON.parse(raw);
+      if (!parsed?.customerId) {
+        navigate('/members/login');
+        return;
+      }
+      setSession(parsed);
+    } catch {
+      navigate('/members/login');
+    }
   }, [navigate]);
 
-  if (!badgeNumber) return null;
+  if (!session) return null;
 
-  return <Finance filterByBadge={badgeNumber} memberMode />;
+  return (
+    <Finance
+      memberMode
+      memberCustomerId={session.customerId}
+      // Keep for UI labeling/search if needed
+      filterByBadge={String(session.badgeNumber)}
+    />
+  );
 };
 
 export default MemberFinance;

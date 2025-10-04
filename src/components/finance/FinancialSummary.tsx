@@ -1,5 +1,4 @@
 // src/components/finance/FinancialSummary.tsx
-
 import React from 'react';
 import { Wallet, TrendingUp, TrendingDown, DollarSign, CreditCard, RotateCcw } from 'lucide-react';
 import { useFormattedDisplay } from '../../hooks/useFormattedDisplay';
@@ -8,13 +7,30 @@ import { Transaction } from '../../types';
 
 interface FinancialSummaryProps {
   transactions: Transaction[];
+  forceShow?: boolean; // NEW
 }
 
-const FinancialSummary: React.FC<FinancialSummaryProps> = ({ transactions }) => {
+const StatCard: React.FC<{
+  icon: React.ReactNode;
+  label: string;
+  value: string | number;
+}> = ({ icon, label, value }) => (
+  <div className="bg-white rounded-lg shadow-sm p-4 sm:p-5">
+    <div className="flex items-center">
+      {icon}
+      <div className="ml-3 sm:ml-4">
+        <p className="text-xs sm:text-sm font-medium text-gray-500">{label}</p>
+        <p className="text-lg sm:text-2xl font-semibold text-gray-900">{value}</p>
+      </div>
+    </div>
+  </div>
+);
+
+const FinancialSummary: React.FC<FinancialSummaryProps> = ({ transactions, forceShow }) => {
   const { formatCurrency } = useFormattedDisplay();
   const { can } = usePermissions();
 
-  if (!can('finance', 'cards')) return null;
+  if (!can('finance', 'cards') && !forceShow) return null;
 
   const totalIncome = transactions
     .filter(t => t.type === 'income')
@@ -32,7 +48,6 @@ const FinancialSummary: React.FC<FinancialSummaryProps> = ({ transactions }) => 
     .filter(t => t.type === 'in-credit')
     .reduce((sum, t) => sum + (t.remainingAmount ?? 0), 0);
 
-  // NEW: sum up all refund transactions
   const totalRefunds = transactions
     .filter(t => t.type === 'refund')
     .reduce((sum, t) => sum + (t.amount || 0), 0);
@@ -40,84 +55,37 @@ const FinancialSummary: React.FC<FinancialSummaryProps> = ({ transactions }) => 
   const balance = totalIncome - totalExpenses;
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 mb-6">
-      {/* In-Credit */}
-      <div className="bg-white rounded-lg shadow-sm p-6">
-        <div className="flex items-center">
-          <CreditCard className="w-8 h-8 text-blue-500" />
-          <div className="ml-4">
-            <p className="text-sm font-medium text-gray-500">In-Credit</p>
-            <p className="text-2xl font-semibold text-gray-900">
-              {formatCurrency(totalInCredit)}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Outstanding */}
-      <div className="bg-white rounded-lg shadow-sm p-6">
-        <div className="flex items-center">
-          <Wallet className="w-8 h-8 text-orange-500" />
-          <div className="ml-4">
-            <p className="text-sm font-medium text-gray-500">Outstanding</p>
-            <p className="text-2xl font-semibold text-gray-900">
-              {formatCurrency(totalOutstanding)}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Total Income */}
-      <div className="bg-white rounded-lg shadow-sm p-6">
-        <div className="flex items-center">
-          <TrendingUp className="w-8 h-8 text-green-500" />
-          <div className="ml-4">
-            <p className="text-sm font-medium text-gray-500">Total Income</p>
-            <p className="text-2xl font-semibold text-gray-900">
-              {formatCurrency(totalIncome)}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Total Expenses */}
-      <div className="bg-white rounded-lg shadow-sm p-6">
-        <div className="flex items-center">
-          <TrendingDown className="w-8 h-8 text-red-500" />
-          <div className="ml-4">
-            <p className="text-sm font-medium text-gray-500">Total Expenses</p>
-            <p className="text-2xl font-semibold text-gray-900">
-              {formatCurrency(totalExpenses)}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Balance */}
-      <div className="bg-white rounded-lg shadow-sm p-6">
-        <div className="flex items-center">
-          <DollarSign className="w-8 h-8 text-indigo-500" />
-          <div className="ml-4">
-            <p className="text-sm font-medium text-gray-500">Balance</p>
-            <p className="text-2xl font-semibold text-gray-900">
-              {formatCurrency(balance)}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Refunds */}
-      <div className="bg-white rounded-lg shadow-sm p-6">
-        <div className="flex items-center">
-          <RotateCcw className="w-8 h-8 text-red-500" />
-          <div className="ml-4">
-            <p className="text-sm font-medium text-gray-500">Refunds</p>
-            <p className="text-2xl font-semibold text-gray-900">
-              {formatCurrency(totalRefunds)}
-            </p>
-          </div>
-        </div>
-      </div>
+    <div className="grid grid-cols-1 min-[380px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4 mb-6">
+      <StatCard
+        icon={<CreditCard className="w-7 h-7 sm:w-8 sm:h-8 text-blue-500" />}
+        label="In-Credit"
+        value={formatCurrency(totalInCredit)}
+      />
+      <StatCard
+        icon={<Wallet className="w-7 h-7 sm:w-8 sm:h-8 text-orange-500" />}
+        label="Outstanding"
+        value={formatCurrency(totalOutstanding)}
+      />
+      <StatCard
+        icon={<TrendingUp className="w-7 h-7 sm:w-8 sm:h-8 text-green-500" />}
+        label="Total Income"
+        value={formatCurrency(totalIncome)}
+      />
+      <StatCard
+        icon={<TrendingDown className="w-7 h-7 sm:w-8 sm:h-8 text-red-500" />}
+        label="Total Expenses"
+        value={formatCurrency(totalExpenses)}
+      />
+      <StatCard
+        icon={<DollarSign className="w-7 h-7 sm:w-8 sm:h-8 text-indigo-500" />}
+        label="Balance"
+        value={formatCurrency(balance)}
+      />
+      <StatCard
+        icon={<RotateCcw className="w-7 h-7 sm:w-8 sm:h-8 text-red-500" />}
+        label="Refunds"
+        value={formatCurrency(totalRefunds)}
+      />
     </div>
   );
 };

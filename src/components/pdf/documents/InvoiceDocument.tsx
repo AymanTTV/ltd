@@ -1,4 +1,3 @@
-// src/components/pdf/documents/InvoiceDocument.tsx
 import React from 'react';
 import {
   Document,
@@ -11,6 +10,7 @@ import {
 import { Invoice, Vehicle } from '../../../types/finance';
 import { styles as globalStyles } from '../styles'; // Renamed to avoid conflict
 import { format } from 'date-fns';
+import logoBase64 from '../../../assets/logo.png?base64'; // ✅ embed as data URL (Vite)
 
 interface InvoiceDocumentProps {
   data: Invoice;
@@ -22,7 +22,7 @@ interface InvoiceDocumentProps {
 const localStyles = StyleSheet.create({
   infoCard: {
     borderWidth: 1,
-    borderColor: '#3B82F6',   // same blue‐500 as in RentalInvoice
+    borderColor: '#3B82F6',   // blue-500
     borderRadius: 6,
     padding: 8,
     flexDirection: 'row',
@@ -37,12 +37,12 @@ const localStyles = StyleSheet.create({
   infoLabel: {
     fontSize: 10,
     fontWeight: 'bold',
-    color: '#1E40AF',         // blue‐800
+    color: '#1E40AF',         // blue-800
     marginBottom: 2,
   },
   infoValue: {
     fontSize: 10,
-    color: '#1F2937',         // gray‐800
+    color: '#1F2937',         // gray-800
   },
 });
 
@@ -72,9 +72,11 @@ const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
     return sum + (li.discount / 100) * gross;
   }, 0);
 
+  // ✅ Prefer companyDetails.logoUrl; fallback to embedded base64
+  const headerLogo = companyDetails?.logoUrl || logoBase64;
+
   // Derive header details from companyDetails, splitting the address
   const headerDetails = {
-    logoUrl: companyDetails?.logoUrl || '',
     fullName: companyDetails?.fullName || 'AIE Skyline Limited',
     addressLine1: 'United House, 39-41 North Road,',
     addressLine2: 'London, N7 9DP.',
@@ -82,16 +84,22 @@ const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
     email: companyDetails?.email || 'N/A',
   };
 
+  // NEW: choose terms -> invoiceTerms > customerTerms
+  const termsText =
+    (companyDetails?.invoiceTerms || '').trim() ||
+    (companyDetails?.customerTerms || '').trim() ||
+    '';
+
   return (
     <Document>
       <Page size="A4" style={globalStyles.page}>
 
-        {/* ── HEADER (logo + company info) ── Updated to consistent design */}
+        {/* ── HEADER (logo + company info) ── */}
         <View style={globalStyles.header} fixed>
           <View style={globalStyles.headerLeft}>
-            {headerDetails.logoUrl && (
-              <Image src={headerDetails.logoUrl} style={globalStyles.logo} />
-            )}
+            {headerLogo ? (
+              <Image src={headerLogo} style={globalStyles.logo} />
+            ) : null}
           </View>
           <View style={globalStyles.headerRight}>
             <Text style={globalStyles.companyName}>{headerDetails.fullName}</Text>
@@ -151,7 +159,7 @@ const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
           </View>
         </View>
 
-        {/* ── Items Table (full width, with a small top margin) ── */}
+        {/* ── Items Table ── */}
         <View style={[globalStyles.section, { marginTop: 5 }]}>
           <Text style={globalStyles.sectionTitle}>Items</Text>
           <View style={[globalStyles.table, { marginTop: 5 }]}>
@@ -233,7 +241,7 @@ const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
           </View>
         </View>
 
-        {/* ── Bank Details & Payment Details Cards (side by side, with top margin) ── */}
+        {/* ── Bank Details & Payment Details ── */}
         <View
           style={[
             { flexDirection: 'row', justifyContent: 'space-between' },
@@ -241,7 +249,7 @@ const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
           ]}
           wrap={false}
         >
-          {/* ── Bank Details Card on the LEFT ── */}
+          {/* Bank Details */}
           <View style={[globalStyles.card, { width: '48%' }]}>
             <Text style={globalStyles.cardTitle}>Bank Details</Text>
             <View style={globalStyles.spaceBetweenRow}>
@@ -270,7 +278,7 @@ const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
             </View>
           </View>
 
-          {/* ── Payment Details Card on the RIGHT ── */}
+          {/* Payment Details */}
           <View style={[globalStyles.card, { width: '48%' }]}>
             <Text style={globalStyles.cardTitle}>Payment Details</Text>
             <View style={globalStyles.spaceBetweenRow}>
@@ -330,7 +338,15 @@ const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
           </View>
         </View>
 
-        {/* ── FOOTER ── Updated to consistent design */}
+        {/* ── Terms & Conditions ── */}
+        {termsText ? (
+          <View style={[globalStyles.section, { breakInside: 'avoid', marginTop: 16 }]} wrap={false}>
+            <Text style={globalStyles.sectionTitle}>Terms & Conditions</Text>
+            <Text style={globalStyles.text}>{termsText}</Text>
+          </View>
+        ) : null}
+
+        {/* ── FOOTER ── */}
         <View style={globalStyles.footer} fixed>
           <Text style={globalStyles.footerText}>
             LONDON TAXI ASSOCIATION | Registered in England and Wales | Company No. 11587523 Registered Office: United House, 39-41 North Road, London, N7 9DP

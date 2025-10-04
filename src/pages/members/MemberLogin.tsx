@@ -98,6 +98,14 @@ const MemberLogin: React.FC = () => {
           >
             Login
           </button>
+
+          
+<div className="mt-3 text-right">
+  <Link to="/members/forgot" className="text-sm text-slate-600 hover:text-black">
+    Forgot password?
+  </Link>
+</div>
+
         </form>
 
         <p className="text-sm text-center text-gray-500">
