@@ -1,6 +1,15 @@
 // src/components/customers/CustomerForm.tsx
 import React, { useState, useEffect } from 'react';
-import { addDoc, collection, doc, updateDoc } from 'firebase/firestore';
+import {
+  addDoc,
+  collection,
+  doc,
+  updateDoc,
+  getDocs,
+  query,
+  orderBy,
+  limit as fbLimit,
+} from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '../../lib/firebase';
 import { Customer, Gender, Status } from '../../types/customer';
@@ -16,10 +25,8 @@ const STATUSES: Status[] = [
   'COMMITTEE',
   'UNDER REVIEW',
   'AWAY',
-  'KOL',
 ];
 
-// new originalRegion options
 const REGIONS: Customer['originalRegion'][] = [
   'NORTH LONDON',
   'NORTH WEST',
@@ -30,6 +37,60 @@ const REGIONS: Customer['originalRegion'][] = [
   'CENTRAL',
   'UNKNOWN',
 ];
+
+// ------- Account Number helpers (stored in badgeNumber) -------
+const pad3 = (n: number) => n.toString().padStart(3, '0');
+const toInt = (v: any) => {
+  const n = parseInt(String(v ?? '').trim(), 10);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/**
+ * Finds the highest existing badgeNumber (as number or zero-padded string)
+ * and returns the next zero-padded string (e.g., max=1 → "002").
+ * Primary: orderBy('badgeNumber','desc') and scan.
+ * Fallback: orderBy('createdAt','desc') and scan.
+ */
+async function getNextAccountNumber(): Promise<string> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'customers'), orderBy('badgeNumber', 'desc'), fbLimit(50))
+    );
+    let max = 0;
+    snap.forEach(d => {
+      const n = toInt((d.data() as any).badgeNumber);
+      if (n > max) max = n;
+    });
+    return pad3((max || 0) + 1);
+  } catch {
+    // ignore, try fallback
+  }
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'customers'), orderBy('createdAt', 'desc'), fbLimit(200))
+    );
+    let max = 0;
+    snap.forEach(d => {
+      const n = toInt((d.data() as any).badgeNumber);
+      if (n > max) max = n;
+    });
+    return pad3((max || 0) + 1);
+  } catch {
+    return '001';
+  }
+}
+
+// coercion helper to yyyy-mm-dd
+const toYMD = (d: any): string => {
+  try {
+    if (!d) return '';
+    if (typeof d?.toDate === 'function') d = d.toDate();
+    const dt = d instanceof Date ? d : new Date(d);
+    return isNaN(dt.getTime()) ? '' : dt.toISOString().slice(0, 10);
+  } catch {
+    return '';
+  }
+};
 
 interface Props {
   customer?: Customer;
@@ -45,11 +106,8 @@ export default function CustomerForm({ customer, onClose, onSuccess }: Props) {
     mobile: '',
     email: '',
     address: '',
-    dateOfBirth: '', // yyyy-mm-dd
-    joinedDate: '',  // yyyy-mm-dd (independent)
-    badgeNumber: '',
-    billExpiry: '',
-    licenseType: 'Green' as Customer['licenseType'],
+    joinedDate: '',          // yyyy-mm-dd (independent)
+    badgeNumber: '',         // Account Number (auto-filled)
     originalRegion: 'UNKNOWN' as Customer['originalRegion'],
     status: 'ACTIVE' as Status,
   });
@@ -57,65 +115,64 @@ export default function CustomerForm({ customer, onClose, onSuccess }: Props) {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | undefined>(undefined);
   const [signatureData, setSignatureData] = useState<string>('');
-  const [docs, setDocs] = useState<{
-    licenseFront: File | null;
-    licenseBack: File | null;
-    billDocument: File | null;
-  }>({ licenseFront: null, licenseBack: null, billDocument: null });
 
-  const [previews, setPreviews] = useState<{
-    licenseFront?: string;
-    licenseBack?: string;
-    billDocument?: string;
-  }>({});
-
-  // Helper to coerce Date/Timestamp/string -> yyyy-mm-dd
-  const toYMD = (d: any): string => {
-    try {
-      if (!d) return '';
-      const dt = d instanceof Date ? d : new Date(d);
-      return isNaN(dt.getTime()) ? '' : dt.toISOString().slice(0, 10);
-    } catch {
-      return '';
-    }
-  };
-
+  // -------- Form Population (Create vs Edit) --------
   useEffect(() => {
-    if (!customer) return;
-    setFormData({
-      fullName: customer.fullName,
-      nickname: customer.nickname || '',
-      gender: customer.gender,
-      mobile: customer.mobile,
-      email: customer.email,
-      address: customer.address,
-      dateOfBirth: toYMD(customer.dateOfBirth),
-      joinedDate: toYMD((customer as any).joinedDate) || toYMD((customer as any).createdAt), // prefer explicit joinedDate, fallback to createdAt
-      badgeNumber: customer.badgeNumber || '',
-      billExpiry: toYMD(customer.billExpiry),
-      licenseType: customer.licenseType,
-      originalRegion: customer.originalRegion,
-      status: customer.status ?? 'ACTIVE',
-    });
-    setPhotoPreview(customer.photoUrl);
-    setSignatureData(customer.signature || '');
-    setPreviews({
-      licenseFront: (customer as any).licenseFrontUrl,
-      licenseBack: (customer as any).licenseBackUrl,
-      billDocument: customer.billDocumentUrl,
-    });
+    let active = true;
+
+    const setupForm = async () => {
+      if (customer) {
+        // ----- EDIT MODE -----
+        let accountNum = customer.badgeNumber || '';
+        if (!accountNum) {
+          // If editing and badgeNumber is missing, fetch the next one
+          try {
+            accountNum = await getNextAccountNumber();
+          } catch {
+            accountNum = '001'; // fallback
+          }
+        }
+
+        if (active) {
+          setFormData({
+            fullName: customer.fullName,
+            nickname: customer.nickname || '',
+            gender: customer.gender,
+            mobile: customer.mobile,
+            email: customer.email,
+            address: customer.address,
+            joinedDate: toYMD((customer as any).joinedDate) || toYMD((customer as any).createdAt),
+            badgeNumber: accountNum, // Use the determined account number
+            originalRegion: customer.originalRegion,
+            status: customer.status ?? 'ACTIVE',
+          });
+          setPhotoPreview(customer.photoUrl);
+          setSignatureData(customer.signature || '');
+        }
+      } else {
+        // ----- CREATE MODE -----
+        // Fetch next account number only if the field is currently empty
+        try {
+          const next = await getNextAccountNumber();
+          if (active) {
+            setFormData(prev => ({
+              ...prev,
+              badgeNumber: prev.badgeNumber || next,
+            }));
+          }
+        } catch {
+          if (active) {
+            setFormData(prev => ({ ...prev, badgeNumber: prev.badgeNumber || '001' }));
+          }
+        }
+      }
+    };
+
+    setupForm();
+
+    return () => { active = false; };
   }, [customer]);
 
-  const handleFile =
-    (key: keyof typeof docs) => (e: React.ChangeEvent<HTMLInputElement>) => {
-      const f = e.target.files?.[0];
-      if (!f) return;
-      setDocs(prev => ({ ...prev, [key]: f }));
-      const reader = new FileReader();
-      reader.onload = () =>
-        setPreviews(prev => ({ ...prev, [key]: reader.result as string }));
-      reader.readAsDataURL(f);
-    };
 
   const handlePhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -135,33 +192,13 @@ export default function CustomerForm({ customer, onClose, onSuccess }: Props) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Validation: DOB and Joined Date must not be identical when both provided
-    if (
-      formData.dateOfBirth &&
-      formData.joinedDate &&
-      formData.dateOfBirth === formData.joinedDate
-    ) {
-      toast.error('Date of Birth and Joined Date cannot be the same.');
-      return;
-    }
-
     try {
-      // photo
+      // Photo
       const photoUrl = photoFile
         ? await uploadIf(photoFile, `customers/${Date.now()}/photo`)
         : customer?.photoUrl ?? null;
-      // docs
-      const frontUrl = docs.licenseFront
-        ? await uploadIf(docs.licenseFront, `customers/${Date.now()}/front`)
-        : (customer as any)?.licenseFrontUrl ?? null;
-      const backUrl = docs.licenseBack
-        ? await uploadIf(docs.licenseBack, `customers/${Date.now()}/back`)
-        : (customer as any)?.licenseBackUrl ?? null;
-      const billUrl = docs.billDocument
-        ? await uploadIf(docs.billDocument, `customers/${Date.now()}/bill`)
-        : customer?.billDocumentUrl ?? null;
 
-      // payload
+      // payload (only the fields we keep)
       const payload: any = {
         fullName: formData.fullName,
         nickname: formData.nickname || null,
@@ -169,11 +206,10 @@ export default function CustomerForm({ customer, onClose, onSuccess }: Props) {
         mobile: formData.mobile,
         email: formData.email,
         address: formData.address,
-        dateOfBirth: formData.dateOfBirth ? new Date(formData.dateOfBirth) : null,
-        joinedDate: formData.joinedDate ? new Date(formData.joinedDate) : null, // <-- independent
+        // ✅ Joined Date persisted explicitly (independent from createdAt)
+        joinedDate: formData.joinedDate ? new Date(formData.joinedDate) : null,
+        // ✅ Account Number (stored as badgeNumber)
         badgeNumber: formData.badgeNumber || null,
-        billExpiry: formData.billExpiry ? new Date(formData.billExpiry) : null,
-        licenseType: formData.licenseType,
         originalRegion: formData.originalRegion,
         status: formData.status,
         signature: signatureData || null,
@@ -181,9 +217,6 @@ export default function CustomerForm({ customer, onClose, onSuccess }: Props) {
         createdAt: (customer as any)?.createdAt || new Date(),
       };
       if (photoUrl) payload.photoUrl = photoUrl;
-      if (frontUrl) payload.licenseFrontUrl = frontUrl;
-      if (backUrl) payload.licenseBackUrl = backUrl;
-      if (billUrl) payload.billDocumentUrl = billUrl;
 
       if (customer) {
         await updateDoc(doc(db, 'customers', customer.id), payload);
@@ -213,6 +246,7 @@ export default function CustomerForm({ customer, onClose, onSuccess }: Props) {
             required
           />
         </div>
+
         {/* Nickname */}
         <div>
           <label className="form-label">Nickname</label>
@@ -222,6 +256,7 @@ export default function CustomerForm({ customer, onClose, onSuccess }: Props) {
             onChange={e => setFormData({ ...formData, nickname: e.target.value })}
           />
         </div>
+
         {/* Gender */}
         <div>
           <label className="form-label">Gender *</label>
@@ -238,6 +273,7 @@ export default function CustomerForm({ customer, onClose, onSuccess }: Props) {
             <option value="other">Other</option>
           </select>
         </div>
+
         {/* Mobile */}
         <div>
           <label className="form-label">Mobile *</label>
@@ -248,9 +284,10 @@ export default function CustomerForm({ customer, onClose, onSuccess }: Props) {
             required
           />
         </div>
+
         {/* Email */}
         <div>
-          <label className="form-label">Email </label>
+          <label className="form-label">Email</label>
           <input
             className="form-input"
             type="email"
@@ -258,19 +295,8 @@ export default function CustomerForm({ customer, onClose, onSuccess }: Props) {
             onChange={e => setFormData({ ...formData, email: e.target.value })}
           />
         </div>
-        {/* Date of Birth */}
-        <div>
-          <label className="form-label">Date of Birth </label>
-          <input
-            className="form-input"
-            type="date"
-            value={formData.dateOfBirth}
-            onChange={e =>
-              setFormData({ ...formData, dateOfBirth: e.target.value })
-            }
-          />
-        </div>
-        {/* Joined Date */}
+
+        {/* Joined Date (prefills on edit) */}
         <div>
           <label className="form-label">Joined Date *</label>
           <input
@@ -283,25 +309,8 @@ export default function CustomerForm({ customer, onClose, onSuccess }: Props) {
             required
           />
         </div>
-        {/* License Type */}
-        <div>
-          <label className="form-label">License Type *</label>
-          <select
-            className="form-select"
-            value={formData.licenseType}
-            onChange={e =>
-              setFormData({
-                ...formData,
-                licenseType: e.target.value as any,
-              })
-            }
-            required
-          >
-            <option value="Green">Green</option>
-            <option value="Yellow">Yellow</option>
-          </select>
-        </div>
-        {/* Original Region */}
+
+        {/* Region */}
         <div>
           <label className="form-label">Original Region *</label>
           <select
@@ -322,27 +331,18 @@ export default function CustomerForm({ customer, onClose, onSuccess }: Props) {
             ))}
           </select>
         </div>
-        {/* Badge Number */}
+
+        {/* Account Number (auto-filled; no longer read-only) */}
         <div>
-          <label className="form-label">Badge Number</label>
+          <label className="form-label">Account Number</label>
           <input
             className="form-input"
             value={formData.badgeNumber}
             onChange={e => setFormData({ ...formData, badgeNumber: e.target.value })}
+            placeholder="Auto-filled (e.g., 002)"
           />
         </div>
-        {/* Bill Expiry */}
-        <div>
-          <label className="form-label">Bill Expiry</label>
-          <input
-            className="form-input"
-            type="date"
-            value={formData.billExpiry}
-            onChange={e =>
-              setFormData({ ...formData, billExpiry: e.target.value })
-            }
-          />
-        </div>
+
         {/* Status */}
         <div>
           <label className="form-label">Status *</label>
@@ -361,6 +361,7 @@ export default function CustomerForm({ customer, onClose, onSuccess }: Props) {
             ))}
           </select>
         </div>
+
         {/* Address */}
         <div className="md:col-span-2">
           <label className="form-label">Address *</label>
@@ -385,39 +386,6 @@ export default function CustomerForm({ customer, onClose, onSuccess }: Props) {
             <input type="file" accept="image/*" hidden onChange={handlePhoto} />
           </label>
         </div>
-      </div>
-
-      {/* Documents */}
-      <div className="space-y-4">
-        <h3 className="text-lg font-medium text-gray-900">Documents</h3>
-        {(['licenseFront', 'licenseBack', 'billDocument'] as const).map(key => (
-          <div key={key}>
-            <label className="form-label">
-              {key === 'licenseFront'
-                ? 'License Front'
-                : key === 'licenseBack'
-                ? 'License Back'
-                : 'Bill Document'}
-            </label>
-            <div className="mt-1 flex items-center space-x-4">
-              {previews[key] && (
-                <img
-                  src={previews[key]}
-                  className="h-20 w-32 object-cover rounded-md"
-                />
-              )}
-              <label className="btn btn-outline inline-flex items-center">
-                <Upload className="mr-2" /> Upload
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
-                  hidden
-                  onChange={handleFile(key)}
-                />
-              </label>
-            </div>
-          </div>
-        ))}
       </div>
 
       {/* Signature */}

@@ -12,7 +12,7 @@ import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 
 import { emailTemplates, EmailType, EmailTemplate } from '../constants/emailTemplates';
-import { fillPlaceholders } from '../utils/templateUtils';
+import { fillPlaceholders, buildFinanceContext } from '../utils/templateUtils';
 import { useWhatsappHistory, logWhatsappHistory } from '../hooks/useWhatsappHistory';
 import { useCustomers } from '../hooks/useCustomers';
 import SearchableSelect from '../components/ui/SearchableSelect';
@@ -232,6 +232,9 @@ export default function WhatsappCommunication() {
   const [loading, setLoading] = useState<boolean>(false);
   const [previewOpen, setPreviewOpen] = useState(false);
 
+  // store full finance rows by id so we can fill placeholders
+  const financeByIdRef = useRef<Map<string, any>>(new Map());
+
   const templates = emailTemplates[emailType] || [];
   const currentTemplate: EmailTemplate | undefined = useMemo(
     () => templates.find(t => t.id === selectedTemplateId),
@@ -244,10 +247,10 @@ export default function WhatsappCommunication() {
     setSelectedFinanceId('');
     setSubject('');
     setMessage('');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [emailType]);
 
-  const multiAllowed = emailType !== 'finance';
+  // ALWAYS single-recipient for WhatsApp
+  const multiAllowed = false;
 
   const filteredRecipients = useMemo(() => {
     const q = norm(debouncedQuery);
@@ -292,7 +295,10 @@ export default function WhatsappCommunication() {
         const when = fmt(f.createdAt ?? f.date, 'dd/MM/yyyy');
         const amount = f.amount != null ? `£${Number(f.amount).toFixed(2)}` : '';
         const label = [who, amount, when].filter(Boolean).join(' • ');
-        return { id: asText(f.id), label };
+        const id = asText(f.id);
+        // keep the full record for autofill
+        financeByIdRef.current.set(id, f);
+        return { id, label };
       });
 
       setFinanceOptions(opts);
@@ -310,84 +316,114 @@ export default function WhatsappCommunication() {
     return true;
   }, [currentTemplate, emailType, selectedRecipients, selectedFinanceId]);
 
-  // Autofill
+  // Autofill (preview)
   useEffect(() => {
     if (!currentTemplate || !selectedTemplateId || !templateReady) return;
     const rec = customers.find(r => r.id === selectedRecipients[0]);
     const ctx: Record<string, string> = {};
+
+    // Common placeholders
     ctx['DD/MM/YYYY'] = format(new Date(), 'dd/MM/yyyy');
-    if (deadlineDate) ctx['[Deadline Date]'] = deadlineDate;
-    if (selectedRecipients.length === 1 && rec?.name) {
-      ctx['[Name]'] = rec.name;
-      ctx['Name']   = rec.name;
+    if (deadlineDate) {
+      ctx['Deadline Date'] = deadlineDate;   // unbracketed
+      ctx['[Deadline Date]'] = deadlineDate; // bracketed
     }
+    if (selectedRecipients.length === 1 && rec?.name) {
+      ctx['Name'] = rec.name;
+      ctx['[Name]'] = rec.name;
+      ctx['[Walaal Magaca]'] = rec.name;
+      ctx['[Brother/Sister Name]'] = rec.name;
+    }
+
+    // Finance placeholders when applicable
+    if (emailType === 'finance' && selectedFinanceId) {
+      const fin = financeByIdRef.current.get(selectedFinanceId);
+      const custCtx = rec ? { badgeNumber: rec.badgeNumber } : undefined;
+      Object.assign(ctx, buildFinanceContext(fin, custCtx));
+    }
+
     setSubject(fillPlaceholders(currentTemplate.subjectTemplate, ctx));
     setMessage(fillPlaceholders(currentTemplate.bodyTemplate, ctx));
-  }, [currentTemplate, selectedTemplateId, templateReady, emailType, selectedRecipients, selectedFinanceId, deadlineDate, customers]);
+  }, [
+    currentTemplate,
+    selectedTemplateId,
+    templateReady,
+    emailType,
+    selectedRecipients,
+    selectedFinanceId,
+    deadlineDate,
+    customers
+  ]);
 
   const toggleRecipient = (id: string) => {
-    if (multiAllowed) {
-      setSelectedRecipients(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
-    } else {
-      setSelectedRecipients(prev => (prev.includes(id) ? [] : [id]));
-    }
+    // single-select behavior
+    setSelectedRecipients(prev => (prev.includes(id) ? [] : [id]));
   };
 
   const openLinks = async () => {
     if (!subject || !message) return toast.error('Subject & message required');
-    if (!selectedRecipients.length) return toast.error('Pick at least one recipient');
+    if (!selectedRecipients.length) return toast.error('Pick one recipient');
     if (!can('whatsapp' as any, 'send' as any)) return toast.error('You do not have permission to send');
 
-    // Validate phones first so wa.me link won't fail
-    const bad: string[] = [];
-    const selected = selectedRecipients
-      .map(rid => customers.find(r => r.id === rid))
-      .filter(Boolean) as RecipientLite[];
+    const r = customers.find(x => x.id === selectedRecipients[0]);
+    if (!r) return toast.error('Recipient not found');
 
-    for (const r of selected) {
-      const pn = normalizeForWhatsApp(r.phone || '');
-      if (!pn) bad.push(r.name || r.id);
-    }
-    if (bad.length) {
-      toast.error(`Missing/invalid phone for: ${bad.slice(0, 5).join(', ')}${bad.length > 5 ? '…' : ''}`);
-      return;
-    }
+    const pn = normalizeForWhatsApp(r.phone || '');
+    if (!pn) return toast.error(`Missing/invalid phone for: ${r.name || r.id}`);
 
     setLoading(true);
-    let opened = 0;
+
+    // Personalize per-recipient
+    const ctx: Record<string, string> = {
+      'Name': r.name || 'Member',
+      '[Name]': r.name || 'Member',
+      '[Walaal Magaca]': r.name || 'Member',
+      '[Brother/Sister Name]': r.name || 'Member',
+      'DD/MM/YYYY': format(new Date(), 'dd/MM/yyyy'),
+    };
+    if (deadlineDate) {
+      ctx['Deadline Date'] = deadlineDate;
+      ctx['[Deadline Date]'] = deadlineDate;
+    }
+    if (emailType === 'finance' && selectedFinanceId) {
+      const fin = financeByIdRef.current.get(selectedFinanceId);
+      Object.assign(ctx, buildFinanceContext(fin, { badgeNumber: r.badgeNumber }));
+    }
+
+    const finalSubject = fillPlaceholders(subject, ctx);
+    const finalMessage = fillPlaceholders(message, ctx);
 
     const text = [
       `*${emailType.charAt(0).toUpperCase() + emailType.slice(1)}*`,
-      subject?.trim(),
+      finalSubject?.trim(),
       '',
-      (message || '').trim(),
+      (finalMessage || '').trim(),
     ].join('\n').trim();
 
-    for (const r of selected) {
-      const link = buildWhatsAppLink(r.phone || '', text);
-      if (!link) continue;
-      try {
-        window.open(link, '_blank', 'noopener,noreferrer');
-        opened++;
-      } catch (e) {
-        console.error(e);
-        toast.error(`Couldn’t open WhatsApp for ${r.name || r.phone}`);
-      }
+    const link = buildWhatsAppLink(r.phone || '', text);
+    if (!link) {
+      setLoading(false);
+      return toast.error('Could not build WhatsApp link');
     }
 
-    if (opened) {
-      toast.success(`Opened ${opened} WhatsApp ${opened !== 1 ? 'chats' : 'chat'}`);
+    try {
+      window.open(link, '_blank', 'noopener,noreferrer');
+      toast.success('Opened WhatsApp chat');
       await logWhatsappHistory({
         sentBy: user?.uid || 'unknown',
         type: emailType,
         templateId: selectedTemplateId,
         recipients: selectedRecipients,
-        subject,
-        body: (message || '').trim(),
+        subject: finalSubject,
+        body: (finalMessage || '').trim(),
         timestamp: new Date(),
       });
+    } catch (e) {
+      console.error(e);
+      toast.error(`Couldn’t open WhatsApp for ${r.name || r.phone}`);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   /* History + Clear */
@@ -510,7 +546,7 @@ export default function WhatsappCommunication() {
 
         {!multiAllowed && (
           <div className="text-xs text-gray-500">
-            Finance confirmations are opened per recipient so you can link the correct finance record.
+            WhatsApp messages are opened one at a time to personalize each chat.
           </div>
         )}
       </div>
@@ -542,7 +578,7 @@ export default function WhatsappCommunication() {
             onClick={openLinks}
             disabled={loading || !can('whatsapp' as any, 'send' as any) || !templateReady}
           >
-            {loading ? 'Opening…' : `Open in WhatsApp${selectedRecipients.length > 1 ? ` (${selectedRecipients.length})` : ''}`}
+            {loading ? 'Opening…' : 'Open in WhatsApp'}
           </button>
 
           <button
@@ -558,7 +594,7 @@ export default function WhatsappCommunication() {
       {/* Preview Modal */}
       <Modal isOpen={previewOpen} onClose={() => setPreviewOpen(false)} title="WhatsApp Preview" size="lg">
         {selectedRecipients.length === 0 ? (
-          <div className="text-sm text-gray-600">Select at least one recipient to preview.</div>
+          <div className="text-sm text-gray-600">Select a recipient to preview.</div>
         ) : (
           <div className="space-y-3">
             {(() => {
@@ -616,7 +652,7 @@ export default function WhatsappCommunication() {
               <th className="border px-2 py-1">Date</th>
               <th className="border px-2 py-1">Type</th>
               <th className="border px-2 py-1">Template</th>
-              <th className="border px-2 py-1">Recipients</th>
+              <th className="border px-2 py-1">Recipient</th>
               <th className="border px-2 py-1">Subject</th>
             </tr>
           </thead>

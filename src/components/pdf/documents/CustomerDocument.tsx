@@ -1,10 +1,10 @@
-// Updated CustomerDocument.tsx
+// src/components/pdf/documents/CustomerDocument.tsx
 import React from 'react';
 import { Document, Page, Text, View, Image } from '@react-pdf/renderer';
 import { Customer } from '../../../types/customer';
 import { formatDate } from '../../../utils/dateHelpers';
 import { styles } from '../styles';
-import logoBase64 from '../../../assets/logo.png?base64'; // ✅ embed as data URL (Vite)
+import logoBase64 from '../../../assets/logo.png?base64'; // ✅ Vite base64
 
 interface CustomerDocumentProps {
   data: Customer;
@@ -12,8 +12,6 @@ interface CustomerDocumentProps {
     logoUrl?: string;
     fullName: string;
     officialAddress: string;
-    vatNumber: string;
-    registrationNumber: string;
     phone: string;
     email: string;
     customerTerms?: string;
@@ -22,7 +20,6 @@ interface CustomerDocumentProps {
 }
 
 const CustomerDocument: React.FC<CustomerDocumentProps> = ({ data, companyDetails }) => {
-  // ✅ Prefer uploaded logo; fallback to embedded base64
   const headerLogo = companyDetails?.logoUrl || logoBase64;
 
   return (
@@ -45,7 +42,7 @@ const CustomerDocument: React.FC<CustomerDocumentProps> = ({ data, companyDetail
           <Text style={styles.title}>MEMBER RECORD</Text>
         </View>
 
-        {/* Member Photo */}
+        {/* Member Photo (kept) */}
         {data.photoUrl && (
           <View style={[styles.section, { alignItems: 'center' }]}>
             <Text style={styles.sectionTitle}>Member Photo</Text>
@@ -58,30 +55,34 @@ const CustomerDocument: React.FC<CustomerDocumentProps> = ({ data, companyDetail
           {/* Member Info */}
           <View style={[styles.card, { width: '48%' }]}>
             <Text style={styles.cardTitle}>Member Information</Text>
+
             <View style={styles.flexRow}>
               <Text style={styles.label}>Full Name:</Text>
               <Text style={styles.value}>{data.fullName}</Text>
             </View>
+
             <View style={styles.flexRow}>
               <Text style={styles.label}>Nickname:</Text>
               <Text style={styles.value}>{data.nickname || '—'}</Text>
             </View>
+
             <View style={styles.flexRow}>
               <Text style={styles.label}>Gender:</Text>
               <Text style={styles.value}>{data.gender}</Text>
             </View>
-            <View style={styles.flexRow}>
-              <Text style={styles.label}>Date of Birth:</Text>
-              <Text style={styles.value}>{formatDate(data.dateOfBirth)}</Text>
-            </View>
+
+            {/* REMOVED: Date of Birth */}
+
             <View style={styles.flexRow}>
               <Text style={styles.label}>Mobile:</Text>
               <Text style={styles.value}>{data.mobile}</Text>
             </View>
+
             <View style={styles.flexRow}>
               <Text style={styles.label}>Email:</Text>
               <Text style={styles.value}>{data.email}</Text>
             </View>
+
             <View style={styles.flexRow}>
               <Text style={styles.label}>Address:</Text>
               <Text style={styles.value}>{data.address}</Text>
@@ -91,22 +92,19 @@ const CustomerDocument: React.FC<CustomerDocumentProps> = ({ data, companyDetail
           {/* Membership Details */}
           <View style={[styles.card, { width: '48%' }]}>
             <Text style={styles.cardTitle}>Membership Details</Text>
+
             <View style={styles.flexRow}>
-              <Text style={styles.label}>Badge Number:</Text>
+              <Text style={styles.label}>Account Number:</Text>
               <Text style={styles.value}>{data.badgeNumber || '—'}</Text>
             </View>
-            <View style={styles.flexRow}>
-              <Text style={styles.label}>Bill Expiry:</Text>
-              <Text style={styles.value}>{data.billExpiry ? formatDate(data.billExpiry) : '—'}</Text>
-            </View>
+
+            {/* REMOVED: Bill Expiry */}
             <View style={styles.flexRow}>
               <Text style={styles.label}>Status:</Text>
               <Text style={styles.value}>{data.status}</Text>
             </View>
-            <View style={styles.flexRow}>
-              <Text style={styles.label}>License Type:</Text>
-              <Text style={styles.value}>{data.licenseType}</Text>
-            </View>
+
+            {/* REMOVED: License Type */}
             <View style={styles.flexRow}>
               <Text style={styles.label}>Region:</Text>
               <Text style={styles.value}>{data.originalRegion}</Text>
@@ -114,7 +112,7 @@ const CustomerDocument: React.FC<CustomerDocumentProps> = ({ data, companyDetail
           </View>
         </View>
 
-        {/* Signature */}
+        {/* Signature (kept) */}
         {data.signature && (
           <View style={[styles.section, { marginBottom: 30 }]} wrap={false}>
             <Text style={styles.sectionTitle}>Member Signature</Text>
@@ -123,7 +121,7 @@ const CustomerDocument: React.FC<CustomerDocumentProps> = ({ data, companyDetail
           </View>
         )}
 
-        {/* Record Info Table */}
+        {/* Registration Info */}
         <View style={styles.section} wrap={false}>
           <Text style={styles.sectionTitle}>Member Registration</Text>
           <View style={styles.tableContainer}>
@@ -138,9 +136,9 @@ const CustomerDocument: React.FC<CustomerDocumentProps> = ({ data, companyDetail
           </View>
         </View>
 
-        <View style={styles.pageBreak} />
+        {/* REMOVED: Documents (license front/back/bill) */}
 
-        {/* Terms & Conditions */}
+        {/* Terms (kept if provided) */}
         {companyDetails.customerTerms && (
           <View style={[styles.section, { breakInside: 'avoid' }]}>
             <Text style={styles.sectionTitle}>Terms & Conditions</Text>
@@ -151,11 +149,9 @@ const CustomerDocument: React.FC<CustomerDocumentProps> = ({ data, companyDetail
         {/* Footer */}
         <View style={styles.footer} fixed>
           <Text style={styles.footerText}>
-            LONDON TAXI ASSOCIATION | Registered in England and Wales | Company No. 11587523 Registered Office: United House, 39-41 North Road, London, N7 9DP
+            RN Charity | Registered Office: United House, 39-41 North Road, London, N7 9DP
           </Text>
-          <Text
-            render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`}
-          />
+          <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
         </View>
       </Page>
     </Document>

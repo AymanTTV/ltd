@@ -1,6 +1,6 @@
 // src/hooks/useCustomerFilters.ts
 import { useState, useMemo } from 'react'
-import { Customer, Status } from '../types/customer'
+import { Customer, Status, Gender } from '../types/customer' // ✅ IMPORT GENDER
 
 export const STATUSES: Status[] = [
   'ACTIVE',
@@ -10,7 +10,6 @@ export const STATUSES: Status[] = [
   'COMMITTEE',
   'UNDER REVIEW',
   'AWAY',
-  'KOL',
 ]
 
 export function useCustomerFilters(customers: Customer[]) {
@@ -18,10 +17,11 @@ export function useCustomerFilters(customers: Customer[]) {
   const [filterExpired, setFilterExpired] = useState(false)
   const [filterSoonExpiring, setFilterSoonExpiring] = useState(false)
   const [ageRange, setAgeRange] = useState<[number, number] | null>(null)
-  const [filterLicenseType, setFilterLicenseType] = useState<string>('')
+  const [filterGender, setFilterGender] = useState<Gender | ''>('') // ✅ NEW: Gender state
   const [filterOriginalRegion, setFilterOriginalRegion] = useState<string>('')
   const [filterStatus, setFilterStatus] = useState<Status | ''>('')
   const [approvalFilter, setApprovalFilter] = useState<'all' | 'pending' | 'rejected'>('all');
+  const [filterUnassigned, setFilterUnassigned] = useState(false);
 
   const filteredCustomers = useMemo(() => {
     const now = new Date()
@@ -56,9 +56,9 @@ export function useCustomerFilters(customers: Customer[]) {
         const age = Math.floor((Date.now() - c.dateOfBirth.getTime()) / (1000 * 60 * 60 * 24 * 365))
         if (age < ageRange[0] || age > ageRange[1]) return false
       }
-
-      // 4) license & region
-      if (filterLicenseType && c.licenseType !== filterLicenseType) return false
+      
+      // 4) gender & region
+      if (filterGender && c.gender !== filterGender) return false // ✅ NEW: Gender filter logic
       if (filterOriginalRegion && c.originalRegion !== filterOriginalRegion) return false
 
       // 5) status
@@ -68,6 +68,9 @@ export function useCustomerFilters(customers: Customer[]) {
       if (approvalFilter === 'pending' && !c.pendingApproval) return false
       if (approvalFilter === 'rejected' && (c.pendingApproval || !c.pendingUpdates || Object.keys(c.pendingUpdates).length === 0)) return false
 
+      // 7) Unassigned filter
+      if (filterUnassigned && c.badgeNumber) return false
+
       return true
     })
   }, [
@@ -76,10 +79,11 @@ export function useCustomerFilters(customers: Customer[]) {
     filterExpired,
     filterSoonExpiring,
     ageRange,
-    filterLicenseType,
+    filterGender, // ✅ NEW: Add to dependency array
     filterOriginalRegion,
     filterStatus,
     approvalFilter,
+    filterUnassigned,
   ])
 
   return {
@@ -91,14 +95,16 @@ export function useCustomerFilters(customers: Customer[]) {
     setFilterSoonExpiring,
     ageRange,
     setAgeRange,
-    filterLicenseType,
-    setFilterLicenseType,
+    filterGender, // ✅ NEW: Return state
+    setFilterGender, // ✅ NEW: Return setter
     filterOriginalRegion,
     setFilterOriginalRegion,
     filterStatus,
     setFilterStatus,
     approvalFilter,
     setApprovalFilter,
+    filterUnassigned,
+    setFilterUnassigned,
     filteredCustomers,
   }
 }

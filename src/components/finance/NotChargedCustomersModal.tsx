@@ -29,7 +29,7 @@ const NotChargedCustomersModal: React.FC<NotChargedCustomersModalProps> = ({ onC
       accessorKey: 'fullName',
       cell: ({ row }: any) => <div className="font-medium">{row.original.fullName}</div>
     },
-    { header: 'Badge No.', accessorKey: 'badgeNumber' },
+    { header: 'Account No.', accessorKey: 'badgeNumber' },
     { header: 'Mobile', accessorKey: 'mobile' },
     { 
       header: 'Status', 
@@ -44,7 +44,7 @@ const NotChargedCustomersModal: React.FC<NotChargedCustomersModalProps> = ({ onC
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
             <input
             type="text"
-            placeholder="Search by name, badge, or mobile..."
+            placeholder="Search by name, account, or mobile..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-11 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-focus focus:border-primary-focus"

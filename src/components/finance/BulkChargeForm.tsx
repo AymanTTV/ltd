@@ -53,7 +53,7 @@ const BulkChargeForm: React.FC<BulkChargeFormProps> = ({
   const customerOptions = customers.map(c => ({ 
     id: c.id, 
     label: c.fullName,
-    subLabel: c.badgeNumber ? `Badge #${c.badgeNumber}` : undefined
+    subLabel: c.badgeNumber ? `Account #${c.badgeNumber}` : undefined
   }));
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -209,7 +209,7 @@ const BulkChargeForm: React.FC<BulkChargeFormProps> = ({
           options={customerOptions}
           value={selectedCustomerIds}
           onChange={setSelectedCustomerIds}
-          placeholder="Search and select customers by name or badge number..."
+          placeholder="Search and select customers by name or Account number..."
           isMulti
         />
       )}

@@ -57,7 +57,7 @@ const BaseDocument: React.FC<BaseDocumentProps> = ({
         {showFooter && (
           <View style={styles.footer} fixed>
             <Text style={styles.footerText}>
-              LONDON TAXI ASSOCIATION | Registered in England and Wales | Company No. 11587523 Registered Office: United House, 39-41 North Road, London, N7 9DP
+              RN Charity | Registered Office: United House, 39-41 North Road, London, N7 9DP
             </Text>
             <Text
               style={styles.footerText}

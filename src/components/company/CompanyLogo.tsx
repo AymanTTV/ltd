@@ -1,6 +1,7 @@
+// src/components/company/CompanyLogo.tsx
 import React, { useState } from 'react';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, setDoc } from 'firebase/firestore';
 import { storage, db } from '../../lib/firebase';
 import { Upload, X } from 'lucide-react';
 import { validateImage } from '../../utils/imageUpload';
@@ -37,18 +38,21 @@ const CompanyLogo: React.FC<CompanyLogoProps> = ({ currentLogo, onLogoUpdate }) 
       const logoRef = ref(storage, 'company/logo');
       const snapshot = await uploadBytes(logoRef, file, {
         contentType: file.type,
-        customMetadata: {
-          'Cache-Control': 'public,max-age=7200'
-        }
-      });
+        // keep your cache behavior
+        cacheControl: 'public,max-age=7200',
+      } as any);
 
       const url = await getDownloadURL(snapshot.ref);
 
-      // Update company settings
-      await updateDoc(doc(db, 'companySettings', 'details'), {
-        logoUrl: url,
-        updatedAt: new Date()
-      });
+      // Create or update company settings doc
+      await setDoc(
+        doc(db, 'companySettings', 'details'),
+        {
+          logoUrl: url,
+          updatedAt: new Date(),
+        },
+        { merge: true }
+      );
 
       onLogoUpdate(url);
       toast.success('Company logo updated successfully');
@@ -58,15 +62,21 @@ const CompanyLogo: React.FC<CompanyLogoProps> = ({ currentLogo, onLogoUpdate }) 
       setPreview(currentLogo || null);
     } finally {
       setLoading(false);
+      // allow re-choosing the same file
+      e.currentTarget.value = '';
     }
   };
 
   const handleRemoveLogo = async () => {
     try {
-      await updateDoc(doc(db, 'companySettings', 'details'), {
-        logoUrl: null,
-        updatedAt: new Date()
-      });
+      await setDoc(
+        doc(db, 'companySettings', 'details'),
+        {
+          logoUrl: null,
+          updatedAt: new Date(),
+        },
+        { merge: true }
+      );
       setPreview(null);
       onLogoUpdate('');
       toast.success('Company logo removed');
@@ -90,6 +100,7 @@ const CompanyLogo: React.FC<CompanyLogoProps> = ({ currentLogo, onLogoUpdate }) 
               onClick={handleRemoveLogo}
               className="absolute -top-2 -right-2 p-1 bg-white rounded-full shadow-md hover:bg-gray-100"
               title="Remove logo"
+              type="button"
             >
               <X className="w-4 h-4 text-gray-500" />
             </button>

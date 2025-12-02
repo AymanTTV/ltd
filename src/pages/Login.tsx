@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
-import { Car, Mail, Lock, Loader } from 'lucide-react';
+import { Car, Mail, Lock, Loader, HandHelping } from 'lucide-react';
 import toast from 'react-hot-toast';
 import ForgotPassword from '../components/auth/ForgotPassword';
 
@@ -62,14 +62,14 @@ const Login: React.FC = () => {
       <div className="flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-8 bg-gray-50">
         <div className="max-w-md w-full space-y-8">
           <h1 className="mt-6 text-3xl font-extrabold text-primary text-center text-lta-text">
-            SOMCAB
+            RN
           </h1>
           <div className="text-center">
             <div className="flex justify-center">
-              <Car className="h-12 w-12 text-primary" />
+              <HandHelping className="h-12 w-12 text-primary" />
             </div>
             <h2 className="mt-6 text-3xl font-extrabold text-lta-text">
-              London Taxi Association
+              Charity
             </h2>
             <p className="mt-2 text-sm text-gray-600">
               Sign in to your account to continue
@@ -156,7 +156,7 @@ const Login: React.FC = () => {
             <div className="text-white text-center px-8">
               <h1 className="text-4xl font-bold mb-4">Welcome Back!</h1>
               <p className="text-lg text-white/80">
-                Sign in to manage your taxis, track rides, and handle everything in one place.
+                Sign in to support RN Charity, manage contributions, and make a difference together.
               </p>
             </div>
           </div>

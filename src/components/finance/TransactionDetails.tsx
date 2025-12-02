@@ -79,7 +79,7 @@ const TransactionDetailsModal: React.FC<TransactionDetailsProps> = ({
                 <div>
                   <p className="font-medium">{customer.fullName}</p>
                   <p className="text-sm text-gray-500">
-                    Badge Number: {customer.badgeNumber ?? '—'}
+                    Account Number: {customer.badgeNumber ?? '—'}
                   </p>
                 </div>
               </div>

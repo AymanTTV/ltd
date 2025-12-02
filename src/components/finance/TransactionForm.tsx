@@ -184,10 +184,10 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
       ) : (
         <SearchableSelect
           label="Select Customer"
-          options={customers.map(c => ({ id: c.id, label: c.fullName, subLabel: c.badgeNumber ? `Badge #${c.badgeNumber}` : '' }))}
+          options={customers.map(c => ({ id: c.id, label: c.fullName, subLabel: c.badgeNumber ? `Account #${c.badgeNumber}` : '' }))}
           value={formData.customerId}
           onChange={id => setFormData({ ...formData, customerId: id as string, customerName: customers.find(c => c.id === id)?.fullName || '' })}
-          placeholder="Search customers..."
+          placeholder="Search customers by account number or name..."
           required={initialType === 'in-credit'}
         />
       )}

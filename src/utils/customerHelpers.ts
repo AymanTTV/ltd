@@ -29,13 +29,18 @@ export const handleCustomerExport = (customers: Customer[]): void => {
       'Date of Birth': cust.dateOfBirth
         ? cust.dateOfBirth.toLocaleDateString()
         : '',
-      'Badge Number': cust.badgeNumber || '',
+      'Joined Date': cust.joinedDate
+        ? cust.joinedDate.toLocaleDateString()
+        : '',
+      'Account Number': cust.badgeNumber || '',
       'Bill Expiry': cust.billExpiry
         ? cust.billExpiry.toLocaleDateString()
         : '',
       Status: cust.status,
       'Photo URL': cust.photoUrl || '',
       Signature: cust.signature || '',
+      'License Front URL': cust.licenseFrontUrl || '',
+      'License Back URL': cust.licenseBackUrl || '',
       'Bill Document URL': cust.billDocumentUrl || '',
       'License Type': cust.licenseType,
       'Original Region': cust.originalRegion,
@@ -82,14 +87,19 @@ export const handleCustomerImport = async (file: File): Promise<void> => {
 
       // optional strings
       if (row['Nickname'])        payload.nickname        = row['Nickname'];
-      if (row['Badge Number'])    payload.badgeNumber     = row['Badge Number'];
+      if (row['Account Number'])  payload.badgeNumber     = row['Account Number'];
       if (row['Photo URL'])       payload.photoUrl        = row['Photo URL'];
       if (row['Signature'])       payload.signature       = row['Signature'];
+      if (row['License Front URL']) payload.licenseFrontUrl = row['License Front URL'];
+      if (row['License Back URL'])  payload.licenseBackUrl  = row['License Back URL'];
       if (row['Bill Document URL']) payload.billDocumentUrl = row['Bill Document URL'];
 
       // optional dates
       const dob = parseDate(row['Date of Birth']);
       if (dob) payload.dateOfBirth = dob;
+
+      const joined = parseDate(row['Joined Date']);
+      if (joined) payload.joinedDate = joined;
 
       const billExp = parseDate(row['Bill Expiry']);
       if (billExp) payload.billExpiry = billExp;

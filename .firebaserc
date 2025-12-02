@@ -1,5 +1,8 @@
 {
   "projects": {
-    "default": "lta-association"
-  }
+    "default": "lta-association",
+    "rncharity": "rncharity-cfad5"
+  },
+  "targets": {},
+  "etags": {}
 }

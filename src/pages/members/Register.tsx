@@ -1,3 +1,4 @@
+// src/pages/members/Register.tsx
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -33,7 +34,7 @@ const normalizePhoneNumber = (input: string): string => {
 };
 
 const Register: React.FC = () => {
-  const [badgeNumber, setBadgeNumber] = useState('');
+  const [accountNumber, setAccountNumber] = useState(''); // was badgeNumber
   const [phoneNumber, setPhoneNumber] = useState('');
   const [memberData, setMemberData] = useState<any>(null);
   const [password, setPassword] = useState('');
@@ -41,68 +42,63 @@ const Register: React.FC = () => {
   const navigate = useNavigate();
 
   const handleLookup = async () => {
-  const badgeRaw = badgeNumber.trim();
-  const phoneRaw = phoneNumber.trim();
+    const accountRaw = accountNumber.trim();
+    const phoneRaw = phoneNumber.trim();
 
-  if (!badgeRaw || !phoneRaw) {
-    toast.error('Please enter both badge number and phone number');
-    return;
-  }
+    if (!accountRaw || !phoneRaw) {
+      toast.error('Please enter both account number and phone number');
+      return;
+    }
 
-  const badgeNum = parseInt(badgeRaw, 10);
-  if (isNaN(badgeNum)) {
-    toast.error('Badge number must be numeric');
-    return;
-  }
+    const normalizedPhone = normalizePhoneNumber(phoneRaw);
 
-  const normalizedPhone = normalizePhoneNumber(phoneRaw);
-
-  try {
-    let snap = await getDocs(
-      query(collection(db, 'customers'), where('badgeNumber', '==', badgeNum))
-    );
-
-    if (snap.empty) {
-      snap = await getDocs(
-        query(collection(db, 'customers'), where('badgeNumber', '==', badgeRaw))
+    try {
+      // Try numeric match (in case older docs stored as numbers)
+      let snap = await getDocs(
+        query(collection(db, 'customers'), where('badgeNumber', '==', parseInt(accountRaw, 10)))
       );
+
+      // Then exact string match (zero-padded like "001")
+      if (snap.empty) {
+        snap = await getDocs(
+          query(collection(db, 'customers'), where('badgeNumber', '==', accountRaw))
+        );
+      }
+
+      if (snap.empty) {
+        toast.error('No member with this account number');
+        return;
+      }
+
+      const docSnap = snap.docs[0];
+      const data = docSnap.data() as any;
+
+      if (data.accountCreated) {
+        toast.error('Member is already registered. Please login instead.');
+        return;
+      }
+
+      if (data.status !== 'ACTIVE') {
+        toast.error('Member is not active. Please contact the admin.');
+        return;
+      }
+
+      const storedPhone = normalizePhoneNumber(data.mobile || '');
+      if (normalizedPhone !== storedPhone) {
+        toast.error('Phone number does not match our records');
+        return;
+      }
+
+      setMemberData({ id: docSnap.id, ...data });
+    } catch (err) {
+      console.error('Lookup error:', err);
+      toast.error('Error looking up account number and phone number');
     }
-
-    if (snap.empty) {
-      toast.error('No member with this badge number');
-      return;
-    }
-
-    const docSnap = snap.docs[0];
-    const data = docSnap.data() as any;
-
-    if (data.accountCreated) {
-      toast.error('Member is already registered. Please login instead.');
-      return;
-    }
-
-    if (data.status !== 'ACTIVE') {
-      toast.error('Member is not active. Please contact the admin.');
-      return;
-    }
-
-    const storedPhone = normalizePhoneNumber(data.mobile || '');
-    if (normalizedPhone !== storedPhone) {
-      toast.error('Phone number does not match our records');
-      return;
-    }
-
-    setMemberData({ id: docSnap.id, ...data });
-  } catch (err) {
-    console.error('Lookup error:', err);
-    toast.error('Error looking up badge and phone number');
-  }
-};
-
+  };
 
   const handleRegister = async () => {
     if (!memberData) {
-      toast.error('Please look up your badge number and phone first');
+      toast.error('Please look up your account number and phone first');
       return;
     }
     if (password !== confirmPassword) {
@@ -129,7 +125,7 @@ const Register: React.FC = () => {
       await signOut(auth);
 
       const session: MemberSession = {
-        badgeNumber,
+        badgeNumber: accountNumber,
         customerId: memberData.id,
         email,
         fullName: memberData.fullName,
@@ -163,9 +159,9 @@ const Register: React.FC = () => {
           <>
             <input
               type="text"
-              placeholder="Enter Badge Number"
-              value={badgeNumber}
-              onChange={(e) => setBadgeNumber(e.target.value)}
+              placeholder="Enter Account Number"
+              value={accountNumber}
+              onChange={(e) => setAccountNumber(e.target.value)}
               className="w-full border px-4 py-2 rounded"
             />
             <input
@@ -176,7 +172,7 @@ const Register: React.FC = () => {
               className="w-full border px-4 py-2 rounded mt-2"
             />
             <p className="text-xs text-gray-500 mt-1">
-              Use the phone number registered with LTA (e.g. +447912345678 or 07912345678)
+              Use the phone number registered with RNCharity (e.g. +447912345678 or 07912345678)
             </p>
             <button
               onClick={handleLookup}

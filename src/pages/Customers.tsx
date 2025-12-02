@@ -1,7 +1,7 @@
 // src/pages/Customers.tsx
 import React, { useMemo, useState } from 'react';
 import { useCustomers } from '../hooks/useCustomers';
-import { useCustomerFilters, STATUSES } from '../hooks/useCustomerFilters';
+import { useCustomerFilters } from '../hooks/useCustomerFilters'; // STATUSES no longer needed here
 import CustomerTable from '../components/customers/CustomerTable';
 import CustomerFilters from '../components/customers/CustomerFilters';
 import CustomerForm from '../components/customers/CustomerForm';
@@ -26,11 +26,10 @@ import { CustomerDocument } from '../components/pdf/documents';
 import { format } from 'date-fns'
 
 const Customers: React.FC = () => {
-  const { customers, loading, refetch } = useCustomers(); // ✅ has refetch
+  const { customers, loading, refetch } = useCustomers();
   const { user } = useAuth();
   const { can } = usePermissions();
 
-  // 🔹 NEW: manager-only filter state
   const [showRegisteredOnly, setShowRegisteredOnly] = useState(false);
 
   const {
@@ -42,8 +41,9 @@ const Customers: React.FC = () => {
     setFilterSoonExpiring,
     ageRange,
     setAgeRange,
-    filterLicenseType,
-    setFilterLicenseType,
+    // ✅ NEW: Destructure gender state
+    filterGender,
+    setFilterGender,
     filterOriginalRegion,
     setFilterOriginalRegion,
     filterStatus,
@@ -51,6 +51,8 @@ const Customers: React.FC = () => {
     setApprovalFilter,
     setFilterStatus,
     filteredCustomers,
+    filterUnassigned,
+    setFilterUnassigned,
   } = useCustomerFilters(customers);
 
   const [showForm, setShowForm] = useState(false);
@@ -60,23 +62,19 @@ const Customers: React.FC = () => {
   const [approvingCustomer, setApprovingCustomer] = useState<Customer | null>(null);
   const [rejectingCustomer, setRejectingCustomer]   = useState<Customer | null>(null);
 
-  // 🔹 NEW: what counts as “registered”
-  // Replace your current isRegistered with this:
-const isRegistered = (c: Customer) => {
-  const boolTrue = (v: any) => v === true || v === 'true';
+  const isRegistered = (c: Customer) => {
+    const boolTrue = (v: any) => v === true || v === 'true';
 
-  return Boolean(
-    boolTrue((c as any).registered) ||              // if you ever set this
-    boolTrue((c as any).hasAccount) ||              // legacy flag
-    boolTrue((c as any).accountCreated) ||          // ✅ what your table uses for the blue check
-    (c as any).authUid ||                           // linked auth uid
-    (c as any).accountStatus === 'active' ||        // active account status
-    (c as any).registrationDate || (c as any).registeredAt // timestamps you might store
-  );
-};
+    return Boolean(
+      boolTrue((c as any).registered) ||
+      boolTrue((c as any).hasAccount) ||
+      boolTrue((c as any).accountCreated) ||
+      (c as any).authUid ||
+      (c as any).accountStatus === 'active' ||
+      (c as any).registrationDate || (c as any).registeredAt
+    );
+  };
 
-
-  // 🔹 NEW: apply the extra filter (manager only)
   const displayCustomers = useMemo(() => {
     if (user?.role === 'manager' && showRegisteredOnly) {
       return filteredCustomers.filter(isRegistered);
@@ -89,6 +87,7 @@ const isRegistered = (c: Customer) => {
     [filteredCustomers]
   );
 
+  // ... (handleDelete, handleGenerateDocument, handleApprove, handleReject, handleViewDocument, onImport, loading state are all unchanged) ...
   const handleDelete = async (c: Customer) => {
     try {
       await deleteDoc(doc(db, 'customers', c.id));
@@ -188,7 +187,7 @@ const isRegistered = (c: Customer) => {
         <h1 className="text-2xl font-bold text-gray-900">Members</h1>
 
         <div className="flex items-center gap-2">
-          {/* 🔹 NEW: Manager-only registered toggle */}
+          {/* Manager-only registered toggle */}
           {user?.role === 'manager' && (
             <label className="inline-flex items-center gap-2 mr-2">
               <input
@@ -241,14 +240,15 @@ const isRegistered = (c: Customer) => {
         </div>
       </div>
 
-      {/* Filters (unchanged UI) */}
+      {/* Filters (prop list updated) */}
       <CustomerFilters
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         statusFilter={filterStatus}
         onStatusChange={setFilterStatus}
-        filterLicenseType={filterLicenseType}
-        onLicenseTypeChange={setFilterLicenseType}
+        // ✅ NEW: Pass gender props
+        filterGender={filterGender}
+        onGenderChange={setFilterGender}
         filterOriginalRegion={filterOriginalRegion}
         onRegionChange={setFilterOriginalRegion}
         ageRange={ageRange || [0, 0]}
@@ -259,6 +259,8 @@ const isRegistered = (c: Customer) => {
         approvalFilter={approvalFilter}
         onApprovalFilterChange={setApprovalFilter}
         onFilterSoonExpiring={setFilterSoonExpiring}
+        filterUnassigned={filterUnassigned}
+        onFilterUnassigned={setFilterUnassigned}
       />
 
       {/* Table */}
@@ -273,7 +275,7 @@ const isRegistered = (c: Customer) => {
         onReject={setRejectingCustomer}
       />
 
-      {/* Modals */}
+      {/* Modals (all unchanged) */}
       <Modal
         isOpen={showForm}
         onClose={() => setShowForm(false)}

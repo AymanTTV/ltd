@@ -241,7 +241,7 @@ const Dashboard: React.FC = () => {
                 <div className="flex items-center space-x-4">
                     {companyDetails?.logoUrl ? (<img src={companyDetails.logoUrl} alt="Company Logo" className="h-16 w-16 rounded-full object-cover"/>) : (<div className="h-16 w-16 rounded-full bg-blue-100 flex items-center justify-center"><Building className="h-8 w-8 text-blue-600"/></div>)}
                     <div>
-                        <h3 className="text-lg font-bold text-gray-800">{companyDetails?.name || 'London Taxi Association'}</h3>
+                        <h3 className="text-lg font-bold text-gray-800">{companyDetails?.name || 'RN Charity'}</h3>
                         <p className="text-sm text-gray-500">{companyDetails?.email}</p>
                         <p className="text-sm text-gray-500">{companyDetails?.phone}</p>
                     </div>

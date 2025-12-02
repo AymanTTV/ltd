@@ -182,7 +182,7 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ customers, onClose }) => {
           <SearchableSelect label="Select Customer"
   options={customers.map(c => ({
     id: c.id,
-    label: `${c.fullName} ${c.badgeNumber ? `(Badge #${c.badgeNumber})` : ''}`,
+    label: `${c.fullName} ${c.badgeNumber ? `(AccountNo #${c.badgeNumber})` : ''}`,
     subLabel: `${c.mobile} • ${c.email}`
   }))} value={formData.customerId} onChange={id => { const c = customers.find(x => x.id === id)!; setFormData(fd => ({ ...fd, customerId: id, customerName: c.fullName, customerPhone: c.mobile })); }} placeholder="Search by name, phone, or email..." required />
         )}

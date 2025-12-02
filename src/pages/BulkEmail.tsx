@@ -13,7 +13,7 @@ import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 
 import { emailTemplates, EmailType, EmailTemplate } from '../constants/emailTemplates';
-import { fillPlaceholders } from '../utils/templateUtils';
+import { fillPlaceholders, buildFinanceContext } from '../utils/templateUtils';
 import { sendEmail, EmailJSResponseStatus } from '../utils/emailService';
 import { useEmailHistory, logEmailHistory } from '../hooks/useEmailHistory';
 import { useCustomers } from '../hooks/useCustomers';
@@ -235,6 +235,8 @@ export default function BulkEmail() {
   // finance cache: recipientId -> options
   const financeCacheRef = useRef<Map<string, { id: string; label: string }[]>>(new Map());
   const [financeOptions, setFinanceOptions] = useState<{ id: string; label: string }[]>([]);
+  // keep full finance objects by id to fill placeholders
+  const financeByIdRef = useRef<Map<string, any>>(new Map());
 
   const templates = emailTemplates[emailType] || [];
   const currentTemplate: EmailTemplate | undefined = useMemo(
@@ -249,9 +251,9 @@ export default function BulkEmail() {
     setSelectedFinanceId('');
     setSubject('');
     setMessage('');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [emailType]);
 
+  // multi-select allowed for all except finance
   const multiAllowed = emailType !== 'finance';
 
   const filteredRecipients = useMemo(() => {
@@ -303,7 +305,10 @@ export default function BulkEmail() {
         const when = fmt(f.createdAt ?? f.date, 'dd/MM/yyyy');
         const amount = f.amount != null ? `£${Number(f.amount).toFixed(2)}` : '';
         const label = [who, amount, when].filter(Boolean).join(' • ');
-        return { id: asText(f.id), label };
+        const id = asText(f.id);
+        // store full finance record for autofill
+        financeByIdRef.current.set(id, f);
+        return { id, label };
       });
 
       financeCacheRef.current.set(rid, opts); // cache for next time
@@ -322,23 +327,46 @@ export default function BulkEmail() {
     return true;
   }, [currentTemplate, emailType, selectedRecipients, selectedFinanceId]);
 
-  // Autofill template
+  // Autofill template (preview)
   useEffect(() => {
     if (!currentTemplate || !selectedTemplateId || !templateReady) return;
-    
+
     const ctx: Record<string, string> = {};
     ctx['DD/MM/YYYY'] = format(new Date(), 'dd/MM/yyyy');
-    if (deadlineDate) ctx['Deadline Date'] = deadlineDate;
-    
-    // For the preview in the textarea, use the first selected recipient's data
+    if (deadlineDate) {
+      ctx['Deadline Date'] = deadlineDate;
+      ctx['[Deadline Date]'] = deadlineDate; // bracketed variant
+    }
+
+    // For preview in the textarea, use the FIRST selected recipient
     const firstRecipient = customers.find(r => r.id === selectedRecipients[0]);
     if (firstRecipient) {
-      ctx['Name'] = firstRecipient.name || 'Member';
+      const nm = firstRecipient.name || 'Member';
+      ctx['Name'] = nm;
+      ctx['[Name]'] = nm;
+      ctx['[Walaal Magaca]'] = nm;             // Somali placeholder support
+      ctx['[Brother/Sister Name]'] = nm;       // English variant support
+    }
+
+    // Merge finance placeholders when applicable
+    if (emailType === 'finance' && selectedFinanceId) {
+      const fin = financeByIdRef.current.get(selectedFinanceId);
+      const custCtx = firstRecipient ? { badgeNumber: firstRecipient.badgeNumber } : undefined;
+      Object.assign(ctx, buildFinanceContext(fin, custCtx));
     }
 
     setSubject(fillPlaceholders(currentTemplate.subjectTemplate, ctx));
     setMessage(fillPlaceholders(currentTemplate.bodyTemplate, ctx));
-  }, [currentTemplate, selectedTemplateId, templateReady, selectedRecipients, deadlineDate, customers]);
+  }, [
+    currentTemplate,
+    selectedTemplateId,
+    templateReady,
+    selectedRecipients,
+    deadlineDate,
+    customers,
+    emailType,
+    selectedFinanceId
+  ]);
 
   const toggleRecipient = (id: string) => {
     if (multiAllowed) {
@@ -405,16 +433,33 @@ export default function BulkEmail() {
 
     for (const rec of valids) {
       try {
-        // Personalize for each recipient before sending
+        // Personalize for each recipient
+        const nm = rec.name || 'Member';
         const context: Record<string, string> = {
-          'Name': rec.name || 'Member',
-          'Deadline Date': deadlineDate,
-          'DD/MM/YYYY': format(new Date(), 'dd/MM/yyyy')
+          'Name': nm,
+          '[Name]': nm,
+          '[Walaal Magaca]': nm,
+          '[Brother/Sister Name]': nm,
+          'Deadline Date': deadlineDate || '',
+          '[Deadline Date]': deadlineDate || '',
+          'DD/MM/YYYY': format(new Date(), 'dd/MM/yyyy'),
         };
+
+        // If finance email (single-recipient), merge finance placeholders
+        if (emailType === 'finance' && selectedFinanceId) {
+          const fin = financeByIdRef.current.get(selectedFinanceId);
+          Object.assign(context, buildFinanceContext(fin, { badgeNumber: rec.badgeNumber }));
+        }
+
         const finalSubject = fillPlaceholders(baseSubject, context);
         const finalMessage = fillPlaceholders(baseMessage, context);
 
-        await sendEmail({ to_email: rec.email!, to_name: rec.name || 'Member', subject: finalSubject, message: finalMessage });
+        await sendEmail({
+          to_email: rec.email!,
+          to_name: nm,
+          subject: finalSubject,
+          message: finalMessage
+        });
         sent++;
       } catch (e: any) {
         console.error(e);

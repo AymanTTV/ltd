@@ -1,6 +1,6 @@
 // src/components/customers/CustomerFilters.tsx
 import React from 'react'
-import { Status, Customer } from '../../types/customer'
+import { Status, Customer, Gender } from '../../types/customer' // ✅ IMPORT GENDER
 
 export const STATUSES: Status[] = [
   'ACTIVE',
@@ -10,7 +10,7 @@ export const STATUSES: Status[] = [
   'COMMITTEE',
   'UNDER REVIEW',
   'AWAY',
-  'KOL',
+  
 ]
 
 const REGIONS: Customer['originalRegion'][] = [
@@ -30,9 +30,10 @@ interface Props {
 
   statusFilter: Status | ''
   onStatusChange: (s: Status | '') => void
-
-  filterLicenseType: string
-  onLicenseTypeChange: (t: string) => void
+  
+  // ✅ NEW: Gender props
+  filterGender: Gender | ''
+  onGenderChange: (g: Gender | '') => void
 
   filterOriginalRegion: Customer['originalRegion'] | ''
   onRegionChange: (r: Customer['originalRegion'] | '') => void
@@ -46,6 +47,9 @@ interface Props {
   filterSoonExpiring: boolean
   onFilterSoonExpiring: (b: boolean) => void
 
+  filterUnassigned: boolean
+  onFilterUnassigned: (b: boolean) => void
+
   approvalFilter: 'all' | 'pending' | 'rejected'
   onApprovalFilterChange: (val: 'all' | 'pending' | 'rejected') => void
 }
@@ -55,8 +59,9 @@ export default function CustomerFilters({
   onSearchChange,
   statusFilter,
   onStatusChange,
-  filterLicenseType,
-  onLicenseTypeChange,
+  // ✅ NEW: Destructure gender props
+  filterGender,
+  onGenderChange,
   filterOriginalRegion,
   onRegionChange,
   ageRange,
@@ -65,6 +70,8 @@ export default function CustomerFilters({
   onFilterExpired,
   filterSoonExpiring,
   onFilterSoonExpiring,
+  filterUnassigned,
+  onFilterUnassigned,
   approvalFilter,
   onApprovalFilterChange,
 }: Props) {
@@ -73,7 +80,7 @@ export default function CustomerFilters({
 
   return (
     <div className="space-y-4">
-      {/* first row: Search / Status / License Type */}
+      {/* first row: Search / Status / Gender */}
       <div className="grid grid-cols-4 gap-4">
         {/* Search */}
         <div>
@@ -81,7 +88,7 @@ export default function CustomerFilters({
           <input
             type="text"
             className="form-input"
-            placeholder="Name, email, phone, badge…"
+            placeholder="Name, email, phone, account"
             value={searchQuery}
             onChange={e => onSearchChange(e.target.value)}
           />
@@ -102,17 +109,18 @@ export default function CustomerFilters({
           </select>
         </div>
 
-        {/* License Type */}
+        {/* ✅ NEW: Gender Filter (replaces License Type) */}
         <div>
-          <label className="form-label">License Type</label>
+          <label className="form-label">Gender</label>
           <select
             className="form-select"
-            value={filterLicenseType}
-            onChange={e => onLicenseTypeChange(e.target.value)}
+            value={filterGender}
+            onChange={e => onGenderChange(e.target.value as Gender | '')}
           >
             <option value="">All</option>
-            <option value="Green">Green</option>
-            <option value="Yellow">Yellow</option>
+            <option value="male">Male</option>
+            <option value="female">Female</option>
+            <option value="other">Other</option>
           </select>
         </div>
 
@@ -177,9 +185,9 @@ export default function CustomerFilters({
           </div>
         </div>
 
-        {/* Expiration */}
+        {/* Other Filters */}
         <div className="space-y-2">
-          <label className="form-label">Expiration</label>
+          <label className="form-label">Other Filters</label>
           <div className="flex items-center space-x-4">
             <label className="inline-flex items-center">
               <input
@@ -198,6 +206,15 @@ export default function CustomerFilters({
                 onChange={e => onFilterSoonExpiring(e.target.checked)}
               />
               <span className="ml-2">Soon</span>
+            </label>
+            <label className="inline-flex items-center">
+              <input
+                type="checkbox"
+                className="form-checkbox"
+                checked={filterUnassigned}
+                onChange={e => onFilterUnassigned(e.target.checked)}
+              />
+              <span className="ml-2">Unassigned</span>
             </label>
           </div>
         </div>

@@ -1,3 +1,4 @@
+// src/types/customer.ts
 export type Gender = 'male' | 'female' | 'other';
 export type Status =
   | 'ACTIVE'
@@ -6,8 +7,7 @@ export type Status =
   | 'DICEASED'
   | 'COMMITTEE'
   | 'UNDER REVIEW'
-  | 'AWAY'
-  | 'KOL';
+  | 'AWAY' ;
 
 export interface Customer {
   id: string;
@@ -18,7 +18,7 @@ export interface Customer {
   email: string;
   address: string;
   dateOfBirth: Date;
-  joinedDate?: Date;            // ✅ NEW
+  joinedDate?: Date;
   accountCreated?: boolean;
   badgeNumber?: string;
   billExpiry?: Date;

@@ -1,3 +1,4 @@
+// src/components/pdf/documents/FinanceDocument.tsx
 import React from 'react';
 import {
   Document,
@@ -27,7 +28,7 @@ interface FinanceDocumentProps {
     // NEW: finance terms field (flat, as requested)
     financeTerms?: string;
   };
-  customers: Customer[]; // Added customers prop to get badge number
+  customers: Customer[]; // Added customers prop to get account number (stored in badgeNumber)
 }
 
 const localStyles = StyleSheet.create({
@@ -115,11 +116,11 @@ const FinanceDocument: React.FC<FinanceDocumentProps> = ({
   const profitMargin = totalIncome > 0 ? (netIncome / totalIncome) * 100 : 0;
 
   const formatCurrency = (amt: number) => `£${amt.toFixed(2)}`;
-  const formatDate = (d?: Date | string) =>
+  const formatDateSafe = (d?: Date | string) =>
     d ? format(new Date(d), 'dd/MM/yyyy') : 'N/A';
 
-  // Function to get customer badge number
-  const getCustomerBadgeNumber = (customerId?: string) => {
+  // Function to get customer account number (stored in badgeNumber)
+  const getCustomerAccountNumber = (customerId?: string) => {
     if (customerId && customers) {
       const customer = customers.find((c) => c.id === customerId);
       return customer?.badgeNumber || 'N/A';
@@ -170,11 +171,11 @@ const FinanceDocument: React.FC<FinanceDocumentProps> = ({
               {tx.customerName || 'N/A'}
             </Text>
           </View>
-          {/* Customer Badge Number */}
+          {/* Customer Account Number (was: Badge No.) */}
           <View style={localStyles.summaryRow}>
-            <Text style={localStyles.summaryLabel}>Customer Badge No.:</Text>
+            <Text style={localStyles.summaryLabel}>Customer Account No.:</Text>
             <Text style={localStyles.summaryValue}>
-              {getCustomerBadgeNumber(tx.customerId)}
+              {getCustomerAccountNumber(tx.customerId)}
             </Text>
           </View>
           <View style={localStyles.summaryRow}>
@@ -186,7 +187,7 @@ const FinanceDocument: React.FC<FinanceDocumentProps> = ({
           <View style={localStyles.summaryRow}>
             <Text style={localStyles.summaryLabel}>Date:</Text>
             <Text style={localStyles.summaryValue}>
-              {formatDate(tx.date)}
+              {formatDateSafe(tx.date)}
             </Text>
           </View>
           {/* Description */}
@@ -277,7 +278,7 @@ const FinanceDocument: React.FC<FinanceDocumentProps> = ({
 
         <View style={globalStyles.footer} fixed>
           <Text style={globalStyles.footerText}>
-            LONDON TAXI ASSOCIATION | Registered in England and Wales | Company No. 11587523 Registered Office: United House, 39-41 North Road, London, N7 9DP
+            RN Charity | Registered Office: United House, 39-41 North Road, London, N7 9DP
           </Text>
           <Text
             style={globalStyles.pageNumber}
@@ -435,7 +436,7 @@ const FinanceDocument: React.FC<FinanceDocumentProps> = ({
               {tx.customerName || 'N/A'}
               {tx.customerId && customers.find(c => c.id === tx.customerId)?.badgeNumber && (
                 <Text style={{ fontSize: 7, color: '#6B7280' }}>
-                  {` (Badge: ${customers.find(c => c.id === tx.customerId)?.badgeNumber})`}
+                  {` (Account: ${customers.find(c => c.id === tx.customerId)?.badgeNumber})`}
                 </Text>
               )}
             </Text>
@@ -462,7 +463,7 @@ const FinanceDocument: React.FC<FinanceDocumentProps> = ({
             <Text
               style={{ ...localStyles.tableCell, width: '15%' }}
             >
-              {formatDate(tx.date)}
+              {formatDateSafe(tx.date)}
             </Text>
           </View>
         ))}
@@ -478,7 +479,7 @@ const FinanceDocument: React.FC<FinanceDocumentProps> = ({
 
       <View style={globalStyles.footer} fixed>
         <Text style={globalStyles.footerText}>
-          LONDON TAXI ASSOCIATION | Registered in England and Wales | Company No. 11587523 Registered Office: United House, 39-41 North Road, London, N7 9DP
+          RN Charity | Registered in England and Wales | Company No. 11587523 Registered Office: United House, 39-41 North Road, London, N7 9DP
         </Text>
         <Text
           style={globalStyles.pageNumber}
