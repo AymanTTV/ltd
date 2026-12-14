@@ -20,7 +20,7 @@ const formatCurrency = (amount: number) =>
     currency: 'GBP',
   }).format(amount);
 
-// Claim status badge styles (you can drop this if you don't need badges here)
+// Claim status badge styles
 const claimStatusStyles: { [key in Invoice['paymentStatus']]: { text: string; color: string; bg: string } } = {
   paid:           { text: 'Paid',           color: 'text-green-700',   bg: 'bg-green-100' },
   overdue:        { text: 'Overdue',        color: 'text-red-700',     bg: 'bg-red-100' },
@@ -29,33 +29,27 @@ const claimStatusStyles: { [key in Invoice['paymentStatus']]: { text: string; co
 };
 
 const MemberDashboard: React.FC = () => {
-  // session must exist (RequireMember ensures this)
   const sessionStr = localStorage.getItem('memberSession');
   if (!sessionStr) return null;
   const { customerId } = JSON.parse(sessionStr);
 
-  // fetch all, then scope to this member
-const { transactions: allTransactions, loading: finLoading } = useFinances({ customerId });
-const { invoices:    allClaims,       loading: clLoading  } = useInvoices({ customerId });
+  const { transactions: allTransactions, loading: finLoading } = useFinances({ customerId });
+  const { invoices:    allClaims,       loading: clLoading  } = useInvoices({ customerId });
 
   const loading = finLoading || clLoading;
 
-  // only this member’s records
   const myTransactions: Transaction[] = allTransactions.filter(t => t.customerId === customerId);
   const myClaims:       Invoice[]     = allClaims.filter(c => c.customerId   === customerId);
 
-  // filter UI state
   const [filterState, setFilterState] = useState({
     startDate: '',
     endDate:   '',
     status:    'all' as string,
   });
 
-  // displayed after filtering
   const [filteredTransactions, setFilteredTransactions] = useState<Transaction[]>([]);
   const [filteredClaims,       setFilteredClaims]       = useState<Invoice[]>([]);
 
-  // init filtered lists
   useEffect(() => {
     setFilteredTransactions(myTransactions);
     setFilteredClaims(myClaims);
@@ -101,14 +95,20 @@ const { invoices:    allClaims,       loading: clLoading  } = useInvoices({ cust
     setFilteredClaims(myClaims);
   };
 
-  // KPI calculations on **filtered** data
-  const totalIncome      = filteredTransactions.filter(t => t.type === 'income').reduce((sum, t) => sum + t.amount, 0);
+  // KPI FIX: Calculate exactly how "Total Income" is calculated on the Finance page 
+  // to avoid double-counting old records that have both an income and an outstanding record
+  const totalPaid = filteredTransactions
+    .filter(t => t.type === 'income')
+    .reduce((sum, t) => sum + (t.amount || 0), 0);
+
   const totalOutstanding = filteredTransactions
     .filter(t => t.type === 'outstanding' && t.paymentStatus !== 'paid')
-    .reduce((sum, t) => sum + (t.remainingAmount ?? t.amount), 0);
-  const totalPaidClaims  = filteredClaims.filter(c => c.paymentStatus === 'paid').reduce((sum, c) => sum + c.total, 0);
+    .reduce((sum, t) => sum + (t.remainingAmount ?? t.amount ?? 0), 0);
+    
+  const totalPaidClaims  = filteredClaims
+    .filter(c => c.paymentStatus === 'paid')
+    .reduce((sum, c) => sum + c.total, 0);
 
-  // “recent” lists
   const recentTransactions = [...filteredTransactions]
     .sort((a,b)=>b.date.getTime()-a.date.getTime()).slice(0,5);
   const recentClaims = [...filteredClaims]
@@ -126,7 +126,6 @@ const { invoices:    allClaims,       loading: clLoading  } = useInvoices({ cust
     <div className="bg-gray-50 min-h-screen p-6">
       <h1 className="text-3xl font-bold mb-6">My Dashboard</h1>
 
-      {/* Filters */}
       <div className="bg-white p-4 rounded-xl shadow-sm mb-8">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
           <div>
@@ -183,16 +182,14 @@ const { invoices:    allClaims,       loading: clLoading  } = useInvoices({ cust
         </div>
       </div>
 
-      {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        <KpiCard icon={<TrendingUp />} title="Total Income" value={formatCurrency(totalIncome)} color="green" />
+        <KpiCard icon={<TrendingUp />} title="Total Paid" value={formatCurrency(totalPaid)} color="green" />
         <KpiCard icon={<AlertTriangle />} title="Outstanding" value={formatCurrency(totalOutstanding)} color="orange" />
         <KpiCard icon={<FileText />} title="Paid Claims" value={formatCurrency(totalPaidClaims)} color="blue" />
         <KpiCard icon={<Users />} title="Total Records" value={(filteredTransactions.length + filteredClaims.length).toString()} color="indigo" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Recent Transactions */}
         <InfoCard title="Recent Transactions">
           <ul className="divide-y">
             {recentTransactions.length ? recentTransactions.map(tx => (
@@ -207,7 +204,6 @@ const { invoices:    allClaims,       loading: clLoading  } = useInvoices({ cust
           </ul>
         </InfoCard>
 
-        {/* Recent Claims */}
         <InfoCard title="Recent Claims">
           <ul className="divide-y">
             {recentClaims.length ? recentClaims.map(c => {

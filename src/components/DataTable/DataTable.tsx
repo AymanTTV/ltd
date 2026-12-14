@@ -62,42 +62,57 @@ export function DataTable<T>({ data, columns, onRowClick, module }: DataTablePro
             const cells = row.getVisibleCells();
 
             // Heuristic: first non-"Actions" cell is the title, second becomes subtitle if sensible
+            // NEW: Added exclusion for the 'select' column so it doesn't render as a normal text field
             const infoCells = cells.filter(c => {
               const label = String(headerMap.get(c.column.id) ?? '').trim();
-              return label.toLowerCase() !== 'actions';
+              return label.toLowerCase() !== 'actions' && c.column.id !== 'select';
             });
 
+            // NEW: Find the select cell specifically
+            const selectCell = cells.find(c => c.column.id === 'select');
             const titleCell = infoCells[0];
             const subtitleCell = infoCells[1];
 
             return (
               <div
                 key={row.id}
-                className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm"
-                onClick={() => {
+                className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm relative"
+                onClick={(e) => {
+                  // NEW: Prevent row click if the user interacts with inputs (like checkboxes) inside
+                  if ((e.target as HTMLElement).closest('input, button, a')) return;
                   if (onRowClick && (!module || can(module as any, 'view'))) {
                     onRowClick(row.original as unknown as T);
                   }
                 }}
                 role={onRowClick ? 'button' : undefined}
               >
-                <div className="mb-3">
-                  <div className="text-base font-semibold text-gray-900">
-                    {titleCell
-                      ? flexRender(
-                          titleCell.column.columnDef.cell ?? titleCell.column.columnDef.header,
-                          titleCell.getContext()
-                        )
-                      : null}
-                  </div>
-                  {subtitleCell ? (
-                    <div className="text-sm text-gray-600 mt-0.5">
-                      {flexRender(
-                        subtitleCell.column.columnDef.cell ?? subtitleCell.column.columnDef.header,
-                        subtitleCell.getContext()
-                      )}
+                {/* NEW: Flex container to place the checkbox next to the title */}
+                <div className="mb-3 flex items-start justify-between">
+                  <div>
+                    <div className="text-base font-semibold text-gray-900">
+                      {titleCell
+                        ? flexRender(
+                            titleCell.column.columnDef.cell ?? titleCell.column.columnDef.header,
+                            titleCell.getContext()
+                          )
+                        : null}
                     </div>
-                  ) : null}
+                    {subtitleCell ? (
+                      <div className="text-sm text-gray-600 mt-0.5">
+                        {flexRender(
+                          subtitleCell.column.columnDef.cell ?? subtitleCell.column.columnDef.header,
+                          subtitleCell.getContext()
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                  
+                  {/* NEW: Render the checkbox on the top right of the mobile card */}
+                  {selectCell && (
+                    <div className="ml-2 pl-2" onClick={e => e.stopPropagation()}>
+                      {flexRender(selectCell.column.columnDef.cell, selectCell.getContext())}
+                    </div>
+                  )}
                 </div>
 
                 {/* Inline label:value pairs */}
@@ -198,7 +213,8 @@ export function DataTable<T>({ data, columns, onRowClick, module }: DataTablePro
             {table.getHeaderGroups().map(headerGroup => (
               <tr key={headerGroup.id}>
                 {headerGroup.headers.map(header => (
-                  <th key={header.id} className="table-header px-6 py-3">
+                  // NEW: Added dynamic class to handle the select column width properly
+                  <th key={header.id} className={`table-header py-3 ${header.column.id === 'select' ? 'px-4 w-10 text-center' : 'px-6'}`}>
                     {header.isPlaceholder ? null : (
                       <div
                         className={header.column.getCanSort() ? 'cursor-pointer select-none' : ''}
@@ -220,7 +236,8 @@ export function DataTable<T>({ data, columns, onRowClick, module }: DataTablePro
                 className={`table-row ${onRowClick && (!module || can(module as any, 'view')) ? 'cursor-pointer' : ''}`}
               >
                 {row.getVisibleCells().map(cell => (
-                  <td key={cell.id} className="table-cell px-6 py-4">
+                  // NEW: Added dynamic class to handle the select column width properly
+                  <td key={cell.id} className={`table-cell py-4 ${cell.column.id === 'select' ? 'px-4 w-10 text-center' : 'px-6'}`}>
                     {flexRender(cell.column.columnDef.cell ?? cell.column.columnDef.header, cell.getContext())}
                   </td>
                 ))}

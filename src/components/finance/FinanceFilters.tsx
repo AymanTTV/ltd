@@ -12,12 +12,15 @@ interface FinanceFiltersProps {
   onStatusFilterChange: (s: string) => void;
   categoryFilter: string;
   onCategoryFilterChange: (c: string) => void;
+  contributionFilter: string;
+  onContributionFilterChange: (c: string) => void;
   dateRange: { start: Date | null; end: Date | null };
   onDateRangeChange: (range: { start: Date | null; end: Date | null }) => void;
   customers?: Customer[];
   selectedCustomerId?: string;
   onCustomerChange?: (customerId: string) => void;
   categories: string[];
+  contributions: string[];
   groupFilter: string;
   onGroupFilterChange: (groupId: string) => void;
   groupOptions: { id: string; name: string }[];
@@ -34,13 +37,16 @@ const FinanceFilters: React.FC<FinanceFiltersProps> = ({
   onStatusFilterChange,
   categoryFilter,
   onCategoryFilterChange,
+  contributionFilter,
+  onContributionFilterChange,
   customers = [],
   selectedCustomerId,
   onCustomerChange,
   groupFilter,
   onGroupFilterChange,
-  groupOptions,
-  categories,
+  groupOptions = [],    // Added default empty array
+  categories = [],      // Added default empty array
+  contributions = [],   // Added default empty array
   onShowUncharged,
   memberMode = false,
 }) => {
@@ -127,7 +133,7 @@ const FinanceFilters: React.FC<FinanceFiltersProps> = ({
               className="form-select mt-1 w-full"
             >
               <option value="">All Customers</option>
-              {customers.map(c => (
+              {customers?.map(c => (
                 <option key={c.id} value={c.id}>
                   {c.fullName}
                 </option>
@@ -149,7 +155,26 @@ const FinanceFilters: React.FC<FinanceFiltersProps> = ({
               className="form-select mt-1 w-full"
             >
               <option value="all">All Categories</option>
-              {categories.map(c => (
+              {categories?.map(c => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {/* Contribution of Charge */}
+        {!memberMode && (
+          <div>
+            <label className="block text-sm font-medium text-gray-700">Contribution</label>
+            <select
+              value={contributionFilter}
+              onChange={e => onContributionFilterChange(e.target.value)}
+              className="form-select mt-1 w-full"
+            >
+              <option value="all">All Contributions</option>
+              {contributions?.map(c => (
                 <option key={c} value={c}>
                   {c}
                 </option>
@@ -168,7 +193,7 @@ const FinanceFilters: React.FC<FinanceFiltersProps> = ({
               className="form-select mt-1 w-full"
             >
               <option value="all">All Groups</option>
-              {groupOptions.map(g => (
+              {groupOptions?.map(g => (
                 <option key={g.id} value={g.id}>
                   {g.name}
                 </option>

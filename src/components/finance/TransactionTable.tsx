@@ -22,8 +22,13 @@ interface TransactionTableProps {
   onViewDocument: (url: string) => void;
   onPrintReceipt?: (tx: Transaction) => void;
   onAssign: (tx: Transaction) => void;
-  onRefund: (tx: Transaction) => void; // Added for refund modal
+  onRefund: (tx: Transaction) => void; 
   groups: { id: string; name: string }[];
+  
+  // Selection Props
+  selectedIds?: string[];
+  onSelect?: (id: string, checked: boolean) => void;
+  onSelectAll?: (checked: boolean) => void;
 }
 
 const TransactionTable: React.FC<TransactionTableProps> = ({
@@ -40,11 +45,42 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
   onAssign,
   onRefund,
   groups,
+  selectedIds,
+  onSelect,
+  onSelectAll,
 }) => {
   const { can } = usePermissions();
   const { formatCurrency } = useFormattedDisplay();
 
   const columns = [
+    ...(selectedIds && onSelect && onSelectAll ? [{
+      id: 'select',
+      header: () => {
+        const isAllSelected = transactions.length > 0 && transactions.every(tx => selectedIds.includes(tx.id!));
+        return (
+          <input
+            type="checkbox"
+            checked={isAllSelected}
+            onChange={(e) => onSelectAll(e.target.checked)}
+            className="w-4 h-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
+            title="Select All visible"
+          />
+        );
+      },
+      cell: ({ row }: any) => {
+        const tx = row.original as Transaction;
+        return (
+          <div onClick={(e) => e.stopPropagation()} className="flex justify-center items-center h-full">
+            <input
+              type="checkbox"
+              checked={selectedIds.includes(tx.id!)}
+              onChange={(e) => onSelect(tx.id!, e.target.checked)}
+              className="w-4 h-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
+            />
+          </div>
+        );
+      }
+    }] : []),
     { header: 'Date', cell: ({ row }: any) => format(row.original.date, 'dd/MM/yyyy') },
     {
       header: 'Type & Status',
@@ -63,7 +99,6 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
         const tx = row.original;
         const amount = (tx.type === 'outstanding' || tx.type === 'in-credit') ? (tx.remainingAmount ?? tx.amount) : tx.amount;
         return (
-          // MODIFIED: Added 'refund' type to be styled in red, same as expenses.
           <span className={`font-semibold ${tx.type === 'income' || tx.type === 'in-credit' ? 'text-green-600' : tx.type === 'expense' || tx.type === 'refund' ? 'text-red-600' : 'text-orange-600'}`}>
             {formatCurrency(amount)}
           </span>
@@ -134,7 +169,6 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
                 <CreditCard className="h-4 w-4" />
               </button>
             )}
-            {/* ADDED: Refund Button for In-Credit Transactions */}
             {tx.type === 'in-credit' && (tx.remainingAmount ?? 0) > 0 && can('finance', 'delete') && (
               <button onClick={e => { e.stopPropagation(); onRefund(tx); }} title="Refund Credit" className="p-1 text-red-600 hover:text-red-800">
                 <RotateCcw className="h-4 w-4" />

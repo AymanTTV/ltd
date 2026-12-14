@@ -44,7 +44,7 @@ const TransactionDetailsModal: React.FC<TransactionDetailsProps> = ({
   return (
     <div className="space-y-6 p-2">
       {/* Basic Information */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <div>
           <h3 className="text-sm font-medium text-gray-500">Type</h3>
           <div className="mt-1">
@@ -54,6 +54,11 @@ const TransactionDetailsModal: React.FC<TransactionDetailsProps> = ({
         <div>
           <h3 className="text-sm font-medium text-gray-500">Category</h3>
           <p className="mt-1">{transaction.category}</p>
+        </div>
+        {/* ADDED: Contribution of Charge Field */}
+        <div>
+          <h3 className="text-sm font-medium text-gray-500">Contribution</h3>
+          <p className="mt-1">{transaction.contributionOfCharge || 'N/A'}</p>
         </div>
         <div>
           <h3 className="text-sm font-medium text-gray-500">Amount</h3>
@@ -165,7 +170,7 @@ const TransactionDetailsModal: React.FC<TransactionDetailsProps> = ({
           </Section>
       )}
 
-      {/* ADDED: Refund History Section */}
+      {/* Refund History Section */}
       {transaction.refunds && transaction.refunds.length > 0 && (
           <Section title="Refund History" icon={RotateCcw}>
               <div className="border rounded-md max-h-48 overflow-y-auto">

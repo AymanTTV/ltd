@@ -17,6 +17,7 @@ export const useFinanceFilters = (
   const [searchQuery, setSearchQuery] = useState('');
   const [type, setType] = useState('all');
   const [category, setCategory] = useState('all');
+  const [contributionFilter, setContributionFilter] = useState('all');
   const [groupFilter, setGroupFilter] = useState('all');
   const [paymentStatus, setPaymentStatus] = useState('all');
   const [dateRange, setDateRange] = useState<{ start: Date | null; end: Date | null }>({ start: null, end: null });
@@ -58,15 +59,14 @@ export const useFinanceFilters = (
       });
     }
 
-    // Filter by date range
+    // Filter by precise date range
     if (dateRange.start) {
-      filtered = filtered.filter(t => t.date >= startOfDay(dateRange.start!));
+      filtered = filtered.filter(t => new Date(t.date).getTime() >= startOfDay(dateRange.start!).getTime());
     }
     if (dateRange.end) {
-      filtered = filtered.filter(t => t.date <= endOfDay(dateRange.end!));
+      filtered = filtered.filter(t => new Date(t.date).getTime() <= endOfDay(dateRange.end!).getTime());
     }
     
-    // FIXED: Corrected filtering logic for transaction type.
     if (type !== 'all') {
       if (type === 'outstanding_in_credit') {
         filtered = filtered.filter(t => t.type === 'outstanding' || t.type === 'in-credit');
@@ -87,6 +87,11 @@ export const useFinanceFilters = (
       filtered = filtered.filter(t => t.category === category);
     }
 
+    // Filter by contribution of charge
+    if (contributionFilter !== 'all') {
+      filtered = filtered.filter(t => t.contributionOfCharge === contributionFilter);
+    }
+
     // Filter by customer
     if (selectedCustomerId) {
       filtered = filtered.filter(t => t.customerId === selectedCustomerId);
@@ -100,10 +105,11 @@ export const useFinanceFilters = (
     return filtered;
   }, [
     transactions,
-    customers, // Add customers to dependency array
+    customers, 
     searchQuery,
     type,
     category,
+    contributionFilter,
     paymentStatus,
     dateRange,
     selectedCustomerId,
@@ -136,6 +142,7 @@ export const useFinanceFilters = (
     searchQuery, setSearchQuery,
     type, setType,
     category, setCategory,
+    contributionFilter, setContributionFilter,
     groupFilter, setGroupFilter,
     paymentStatus, setPaymentStatus,
     dateRange, setDateRange,

@@ -32,16 +32,16 @@ import { useAuth } from '../context/AuthContext';
 import financeGroupService, { FinanceGroup } from '../services/financeGroup.service';
 import financeCategoryService from '../services/financeCategory.service';
 import ManageCategoriesModal from '../components/finance/ManageCategoriesModal';
+import contributionChargeService from '../services/contributionCharge.service'; 
+import ManageContributionsModal from '../components/finance/ManageContributionsModal';
 
 interface FinanceProps {
   filterByBadge?: string;
   memberMode?: boolean;
-  /** When rendering inside Member Portal, pass the exact customerId for server-side filtering */
   memberCustomerId?: string;
 }
 
 const Finance: React.FC<FinanceProps> = ({ filterByBadge, memberMode = false, memberCustomerId }) => {
-  // --- Data & Context Hooks ---
   const { transactions, loading, error } = useFinances({ customerId: memberMode ? (memberCustomerId || null) : undefined });
 
   const { customers } = useCustomers();
@@ -49,12 +49,11 @@ const Finance: React.FC<FinanceProps> = ({ filterByBadge, memberMode = false, me
   const { can } = usePermissions();
   const { user } = useAuth();
 
-  // --- Finance Groups & Categories ---
   const [groups, setGroups] = useState<FinanceGroup[]>([]);
   const [financeCategories, setFinanceCategories] = useState<string[]>([]);
+  const [contributionOptions, setContributionOptions] = useState<string[]>([]);
   
-const [manageOpen, setManageOpen] = useState(false);
-  // --- UI State for Modals & Selection ---
+  const [manageOpen, setManageOpen] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
   const [showAddIncome, setShowAddIncome] = useState(false);
   const [showAddExpense, setShowAddExpense] = useState(false);
@@ -65,25 +64,31 @@ const [manageOpen, setManageOpen] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [showPayOutstandingModal, setShowPayOutstandingModal] = useState(false);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
+  const [showContributionModal, setShowContributionModal] = useState(false); 
   const [assignTxn, setAssignTxn] = useState<Transaction | null>(null);
   const [assignOpen, setAssignOpen] = useState(false);
   const [showNotChargedModal, setShowNotChargedModal] = useState(false);
   const [showRefundModal, setShowRefundModal] = useState(false);
 
+  // Bulk Selection and Update State
+  const [selectedTxIds, setSelectedTxIds] = useState<string[]>([]);
+  const [showBulkUpdateModal, setShowBulkUpdateModal] = useState(false);
+  const [bulkCategory, setBulkCategory] = useState('');
+  const [bulkContribution, setBulkContribution] = useState('');
+  const [bulkStatus, setBulkStatus] = useState('');
 
-
-
-  
-  // Load groups & categories once
   useEffect(() => {
     financeGroupService.getAll().then(setGroups).catch(() => toast.error('Failed to load groups'));
     financeCategoryService
       .getAll()
       .then(docs => setFinanceCategories(docs.map(c => c.name).sort()))
       .catch(() => toast.error('Failed to load categories'));
+    contributionChargeService
+      .getAll()
+      .then(docs => setContributionOptions(docs.map(c => c.name).sort()))
+      .catch(() => console.error('Failed to load contributions'));
   }, []);
 
-  // Load accounts
   useEffect(() => {
     const unsub = onSnapshot(
       query(collection(db, 'accounts')),
@@ -93,11 +98,11 @@ const [manageOpen, setManageOpen] = useState(false);
     return () => unsub();
   }, []);
 
-  // Finance filters
   const {
     searchQuery, setSearchQuery,
     type, setType,
     category, setCategory,
+    contributionFilter, setContributionFilter,
     groupFilter, setGroupFilter,
     paymentStatus, setPaymentStatus,
     dateRange, setDateRange,
@@ -108,18 +113,88 @@ const [manageOpen, setManageOpen] = useState(false);
     unchargedCustomers,
   } = useFinanceFilters(transactions, accounts, customers);
 
-  // If filtering by badge, find that member’s customer record
   const memberCustomer = filterByBadge
-  ? customers.find(c => String(c.badgeNumber) === String(filterByBadge))
-  : null;
+    ? customers.find(c => String(c.badgeNumber) === String(filterByBadge))
+    : null;
 
-
-  // Decide which transactions to show
   const visibleTransactions = filteredTransactions;
+  const canUpdate = can('finance', 'update');
 
-  // --- Handlers (all original logic intact) ---
+  const handleSelect = useCallback((id: string, checked: boolean) => {
+    setSelectedTxIds(prev => checked ? [...prev, id] : prev.filter(x => x !== id));
+  }, []);
+
+  const handleSelectAll = useCallback((checked: boolean) => {
+    if (checked) {
+      setSelectedTxIds(prev => {
+        const newIds = new Set(prev);
+        visibleTransactions.forEach(tx => {
+          if (tx.id) newIds.add(tx.id);
+        });
+        return Array.from(newIds);
+      });
+    } else {
+      const visibleIds = new Set(visibleTransactions.map(tx => tx.id).filter(Boolean));
+      setSelectedTxIds(prev => prev.filter(id => !visibleIds.has(id)));
+    }
+  }, [visibleTransactions]);
+
+  const handleBulkUpdateSubmit = async () => {
+    if (!bulkCategory && !bulkContribution && !bulkStatus) {
+      toast.error('Please select a field to update');
+      return;
+    }
+    try {
+      toast.loading('Updating transactions...');
+      const chunks = [];
+      for (let i = 0; i < selectedTxIds.length; i += 500) {
+        chunks.push(selectedTxIds.slice(i, i + 500)); 
+      }
+
+      for (const chunk of chunks) {
+        const batch = writeBatch(db);
+        chunk.forEach(id => {
+          const ref = doc(db, 'transactions', id);
+          const tx = transactions.find(t => t.id === id); // Get original transaction
+          const updates: any = { updatedAt: new Date() };
+          
+          if (bulkCategory) updates.category = bulkCategory;
+          if (bulkContribution) updates.contributionOfCharge = bulkContribution;
+          
+          // Apply status and reset amounts
+          if (bulkStatus && tx) {
+            updates.paymentStatus = bulkStatus;
+            if (bulkStatus === 'unpaid') {
+               updates.paidAmount = 0;
+               updates.remainingAmount = tx.amount;
+            } else if (bulkStatus === 'paid') {
+               updates.paidAmount = tx.amount;
+               updates.remainingAmount = 0;
+               if (tx.type === 'outstanding') updates.type = 'income';
+            }
+          }
+
+          batch.update(ref, updates);
+        });
+        await batch.commit();
+      }
+
+      toast.dismiss();
+      toast.success(`${selectedTxIds.length} transactions updated successfully!`);
+      setShowBulkUpdateModal(false);
+      setSelectedTxIds([]);
+      setBulkCategory('');
+      setBulkContribution('');
+      setBulkStatus(''); // Reset state
+    } catch (err) {
+      toast.dismiss();
+      toast.error('Failed to update transactions');
+      console.error(err);
+    }
+  };
 
   const handleConvertToInCredit = async (tx: Transaction) => {
+    // ... Convert to in credit logic remains identical
     if (!tx.id || tx.type !== 'income' || tx.paymentStatus !== 'paid') {
       toast.error("Only paid income transactions can be converted to in-credit.");
       return;
@@ -196,28 +271,14 @@ const [manageOpen, setManageOpen] = useState(false);
       toast.error('Failed to generate PDF');
       console.error(err);
     }
-  }, [
-    visibleTransactions,
-    customers,
-    accounts,
-    totalOwingFromOwners,
-    dateRange,
-  ]);
+  }, [visibleTransactions, customers, accounts, totalOwingFromOwners, dateRange]);
 
   const handleGenerateDocument = useCallback(async (tx: Transaction) => {
     if (!user) return toast.error('Login required');
     try {
       toast.loading('Generating document…');
       const company = await getCompanyDetails();
-      const url = await generateAndUploadDocument(
-        FinanceDocument,
-        tx,
-        'finance',
-        tx.id!,
-        'transactions',
-        company!,
-        { customers }
-      );
+      const url = await generateAndUploadDocument(FinanceDocument, tx, 'finance', tx.id!, 'transactions', company!, { customers });
       await updateDoc(doc(db, 'transactions', tx.id!), { documentUrl: url });
       toast.dismiss();
       toast.success('Document generated');
@@ -235,15 +296,7 @@ const [manageOpen, setManageOpen] = useState(false);
       toast.loading('Generating receipt…');
       const company = await getCompanyDetails();
       const customerForReceipt = customers.find(c => c.id === tx.customerId);
-      const url = await generateAndUploadDocument(
-        ReceiptDocument,
-        tx,
-        'finance',
-        tx.id!,
-        'transactions',
-        company!,
-        { customer: customerForReceipt }
-      );
+      const url = await generateAndUploadDocument(ReceiptDocument, tx, 'finance', tx.id!, 'transactions', company!, { customer: customerForReceipt });
       await updateDoc(doc(db, 'transactions', tx.id!), { receiptUrl: url });
       toast.dismiss();
       toast.success('Receipt generated');
@@ -255,25 +308,29 @@ const [manageOpen, setManageOpen] = useState(false);
     }
   }, [user, customers]);
 
-    const handleExport = useCallback(() => {
+  const handleExport = useCallback(() => {
     try {
       toast.loading("Generating Excel file...");
       const data = visibleTransactions.map(tx => {
         const customer = customers.find(c => c.id === tx.customerId);
-
+        const group = groups.find(g => g.id === tx.groupId);
         return {
           'Date': tx.date.toLocaleDateString(),
           'Type': tx.type,
           'Category': tx.category,
+          'Contribution': tx.contributionOfCharge || 'N/A',
+          'Group': group?.name || 'N/A',
           'Description': tx.description,
           'Amount': tx.amount,
           'Paid Amount': tx.paidAmount ?? 0,
           'Remaining Amount': tx.remainingAmount ?? tx.amount,
           'Payment Status': tx.paymentStatus,
           'Customer Name': customer?.fullName || tx.customerName || 'N/A',
-          'Customer Phone': customer?.mobile || customer?.phone || 'N/A', // 👈 Added field
+          'Customer Phone': customer?.mobile || customer?.phone || 'N/A',
+          'Badge Number': customer?.badgeNumber || 'N/A',
           'Payment Method': tx.paymentMethod || 'N/A',
           'Payment Reference': tx.paymentReference || 'N/A',
+          'Created By': tx.createdBy || 'N/A',
         };
       });
 
@@ -288,8 +345,7 @@ const [manageOpen, setManageOpen] = useState(false);
       toast.error('Export failed.');
       console.error(err);
     }
-  }, [visibleTransactions, customers]);
-
+  }, [visibleTransactions, customers, groups]);
 
   const handleImport = useCallback(async (file: File) => {
     if (!user) {
@@ -321,7 +377,9 @@ const [manageOpen, setManageOpen] = useState(false);
             category: row['Category'] || 'Uncategorized',
             description: row['Description'] || '',
             paymentStatus: row['Payment Status'] || 'paid',
-            customerName: row['Customer Name'] || '',
+            // If in member mode, lock it to this member
+            customerName: memberMode && memberCustomer ? memberCustomer.fullName : (row['Customer Name'] || ''),
+            customerId: memberMode && memberCustomerId ? memberCustomerId : undefined,
             createdAt: new Date(),
             createdBy: user.name || user.email || 'Import',
           };
@@ -346,27 +404,24 @@ const [manageOpen, setManageOpen] = useState(false);
       toast.error("Failed to read the file.");
     };
     reader.readAsBinaryString(file);
-  }, [user]);
+  }, [user, memberMode, memberCustomerId, memberCustomer]);
 
-  // --- Loading / Error States ---
   if (loading) return <div className="flex items-center justify-center h-full"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" /></div>;
   if (error)   return <div className="text-red-500 py-8 text-center">{error}</div>;
 
-  // --- Customers & Filter Props for FinanceFilters ---
   const customerOptions = memberMode && memberCustomer ? [memberCustomer] : customers;
   const customerValue   = memberMode && memberCustomer ? memberCustomer.id : selectedCustomerId;
   const onCustomerChange = memberMode ? undefined : setSelectedCustomerId;
+  const showBulkActions = selectedTxIds.length > 0 && !memberMode && canUpdate;
 
   return (
     <div className="space-y-6 p-4">
 
-      {/* Summary */}
       <FinancialSummary transactions={visibleTransactions} forceShow={memberMode} />
 
-      {/* Header */}
       <FinanceHeader
         onSearch={setSearchQuery}
-        onImport={memberMode ? () => {} : handleImport}
+        onImport={handleImport}
         onExport={handleExport}
         onAddIncome={memberMode ? undefined : () => setShowAddIncome(true)}
         onAddExpense={memberMode ? undefined : () => setShowAddExpense(true)}
@@ -379,10 +434,10 @@ const [manageOpen, setManageOpen] = useState(false);
         onTypeChange={setType as any}
         onManageGroups={memberMode ? undefined : () => setManageOpen(true)}
         onManageCategories={memberMode ? undefined : () => setShowCategoryModal(true)}
+        onManageContributions={memberMode ? undefined : () => setShowContributionModal(true)} 
         memberMode={memberMode}
       />
 
-      {/* Filters */}
       <FinanceFilters
         type={type as any}
         onTypeChange={setType as any}
@@ -390,12 +445,15 @@ const [manageOpen, setManageOpen] = useState(false);
         onStatusFilterChange={setPaymentStatus}
         categoryFilter={category}
         onCategoryFilterChange={setCategory}
+        contributionFilter={contributionFilter}
+        onContributionFilterChange={setContributionFilter}
         dateRange={dateRange}
         onDateRangeChange={setDateRange}
         customers={customerOptions}
         selectedCustomerId={customerValue}
         onCustomerChange={onCustomerChange}
         categories={financeCategories}
+        contributions={contributionOptions}
         groupFilter={groupFilter}
         onGroupFilterChange={setGroupFilter}
         groupOptions={groups.map(g => ({ id: g.id, name: g.name }))}
@@ -403,7 +461,22 @@ const [manageOpen, setManageOpen] = useState(false);
         memberMode={memberMode}
       />
 
-      {/* Table */}
+      {showBulkActions && (
+        <div className="bg-blue-50 border border-blue-200 rounded-md p-3 flex flex-wrap gap-4 justify-between items-center shadow-sm">
+          <span className="text-blue-800 text-sm font-medium">
+            {selectedTxIds.length} transaction{selectedTxIds.length > 1 ? 's' : ''} selected
+          </span>
+          <div className="space-x-3">
+            <button onClick={() => setShowBulkUpdateModal(true)} className="px-4 py-2 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700 font-medium">
+              Bulk Update Category / Contribution
+            </button>
+            <button onClick={() => setSelectedTxIds([])} className="px-4 py-2 bg-white text-blue-600 text-sm border border-blue-300 rounded-md hover:bg-blue-50 font-medium">
+              Clear Selection
+            </button>
+          </div>
+        </div>
+      )}
+
       <TransactionTable
         transactions={visibleTransactions}
         customers={customers}
@@ -420,9 +493,11 @@ const [manageOpen, setManageOpen] = useState(false);
         onAssign={memberMode ? undefined : tx => { setAssignTxn(tx); setAssignOpen(true); }}
         onRefund={memberMode ? undefined : tx => { setSelectedTransaction(tx); setShowRefundModal(true); }}
         groups={groups.map(g => ({ id: g.id, name: g.name }))}
+        selectedIds={!memberMode && canUpdate ? selectedTxIds : undefined}
+        onSelect={!memberMode && canUpdate ? handleSelect : undefined}
+        onSelectAll={!memberMode && canUpdate ? handleSelectAll : undefined}
       />
 
-      {/* Admin-only Modals */}
       {!memberMode && <>
         <Modal isOpen={showAddIncome || showAddExpense} onClose={() => { setShowAddIncome(false); setShowAddExpense(false); }} title={`Add ${showAddIncome ? 'Income' : 'Expense'}`} size="xl">
           <TransactionForm type={showAddIncome ? 'income' : 'expense'} accounts={accounts} customers={customers} onClose={() => { setShowAddIncome(false); setShowAddExpense(false); }} />
@@ -469,8 +544,18 @@ const [manageOpen, setManageOpen] = useState(false);
 
         <ManageGroupsModal open={manageOpen} onClose={() => { setManageOpen(false); financeGroupService.getAll().then(setGroups); }} />
         {assignTxn && <AssignGroupModal open={assignOpen} txn={assignTxn} groups={groups} onClose={() => setAssignOpen(false)} onAssigned={() => setAssignOpen(false)} />}
+        
         <Modal isOpen={showCategoryModal} onClose={() => setShowCategoryModal(false)} title="Manage Categories" size="lg">
           <ManageCategoriesModal onClose={() => { setShowCategoryModal(false); financeCategoryService.getAll().then(docs => setFinanceCategories(docs.map(c => c.name).sort())); }} />
+        </Modal>
+
+        <Modal isOpen={showContributionModal} onClose={() => setShowContributionModal(false)} title="Manage Contributions" size="lg">
+          <ManageContributionsModal 
+            onClose={() => setShowContributionModal(false)} 
+            onContributionsUpdated={() => { 
+              contributionChargeService.getAll().then(docs => setContributionOptions(docs.map(c => c.name).sort())); 
+            }} 
+          />
         </Modal>
 
         <Modal isOpen={showNotChargedModal} onClose={() => setShowNotChargedModal(false)} title="Active Customers with No Charges" size="2xl">
@@ -486,6 +571,62 @@ const [manageOpen, setManageOpen] = useState(false);
             />
           </Modal>
         )}
+
+        {/* Bulk Update Modal */}
+        <Modal isOpen={showBulkUpdateModal} onClose={() => setShowBulkUpdateModal(false)} title="Bulk Update Transactions" size="md">
+          <div className="space-y-4 p-4">
+            <p className="text-sm text-gray-600">
+              You have selected <strong>{selectedTxIds.length}</strong> transaction(s).
+              Choose a new category and/or contribution to apply to all selected records.
+            </p>
+            
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">New Category</label>
+              <select 
+                value={bulkCategory} 
+                onChange={e => setBulkCategory(e.target.value)}
+                className="block w-full rounded-md border-gray-300 shadow-sm focus:ring-primary focus:border-primary sm:text-sm py-2 px-3 border"
+              >
+                <option value="">-- No Change --</option>
+                {financeCategories.map(c => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">New Contribution of Charge</label>
+              <select 
+                value={bulkContribution} 
+                onChange={e => setBulkContribution(e.target.value)}
+                className="block w-full rounded-md border-gray-300 shadow-sm focus:ring-primary focus:border-primary sm:text-sm py-2 px-3 border"
+              >
+                <option value="">-- No Change --</option>
+                {contributionOptions.map(c => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">New Payment Status</label>
+              <select 
+                value={bulkStatus} 
+                onChange={e => setBulkStatus(e.target.value)}
+                className="block w-full rounded-md border-gray-300 shadow-sm focus:ring-primary focus:border-primary sm:text-sm py-2 px-3 border"
+              >
+                <option value="">-- No Change --</option>
+                <option value="unpaid">Unpaid</option>
+                <option value="paid">Paid</option>
+              </select>
+            </div>
+
+            <div className="flex justify-end space-x-3 pt-4 border-t mt-6">
+              <button onClick={() => setShowBulkUpdateModal(false)} className="px-4 py-2 text-sm font-medium bg-white border border-gray-300 rounded-md hover:bg-gray-50 text-gray-700">Cancel</button>
+              <button onClick={handleBulkUpdateSubmit} className="px-4 py-2 text-sm font-medium text-white bg-primary rounded-md hover:bg-primary-dark shadow-sm">Update Selected</button>
+            </div>
+          </div>
+        </Modal>
       </>}
 
     </div>

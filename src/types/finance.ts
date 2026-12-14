@@ -34,6 +34,7 @@ export interface Transaction {
   id: string;
   type: 'income' | 'expense' | 'transfer' | 'outstanding' | 'in-credit' | 'refund';
   category: string;
+  contributionOfCharge?: string; // <--- ADDED THIS LINE
   amount: number;
   description: string;
   date: Date;

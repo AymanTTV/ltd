@@ -73,6 +73,7 @@ const PayOutstandingModal: React.FC<PayOutstandingModalProps> = ({
       const newPaidAmount = (transaction.paidAmount || 0) + amount;
       const newRemainingAmount = transaction.amount - newPaidAmount;
       const newPaymentStatus = newRemainingAmount <= 0 ? 'paid' : 'partially_paid';
+      const isFullyPaid = newRemainingAmount <= 0;
 
       const newPayment: Payment = {
         amount,
@@ -82,35 +83,19 @@ const PayOutstandingModal: React.FC<PayOutstandingModalProps> = ({
         createdBy: user?.name || user?.email || 'System',
       };
 
-      // 1. Update the outstanding transaction
+      // 1. Update the outstanding transaction and convert to income if fully paid
       batch.update(transactionRef, {
+        type: isFullyPaid ? 'income' : 'outstanding',
         paidAmount: newPaidAmount,
         remainingAmount: newRemainingAmount,
         paymentStatus: newPaymentStatus,
         payments: arrayUnion(newPayment),
         ...(newPaymentStatus === 'paid' && { status: 'completed' }),
         updatedAt: new Date(),
+        updatedBy: user?.name || user?.email || 'System',
       });
       
-      // 2. Create a corresponding 'income' transaction
-      const incomeRef = doc(collection(db, 'transactions'));
-      batch.set(incomeRef, {
-        type: 'income',
-        amount: amount,
-        date: new Date(),
-        category: transaction.category, // Inherit category from outstanding charge
-        description: `Payment for: ${transaction.description}`,
-        paymentStatus: 'paid',
-        status: 'completed',
-        paymentMethod: paymentMethod,
-        paymentReference: paymentReference,
-        customerId: transaction.customerId,
-        customerName: transaction.customerName,
-        createdAt: new Date(),
-        createdBy: user?.name || user?.email || 'System',
-      });
-      
-      // 3. If using in-credit balance, deduct it from the source 'in-credit' transactions
+      // 2. If using in-credit balance, deduct it from the source 'in-credit' transactions
       if (useInCredit && amount > 0) {
           const inCreditTransactionsQuery = query(
               collection(db, 'transactions'),
@@ -234,7 +219,7 @@ const PayOutstandingModal: React.FC<PayOutstandingModalProps> = ({
                               <tr key={i}>
                                   <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-500">{(p.date as any instanceof Timestamp ? (p.date as any).toDate() : new Date(p.date)).toLocaleDateString()}</td>
                                   <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-500">{formatCurrency(p.amount)}</td>
-                                  <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-500">{p.method}</td>
+                                  <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-500">{p.method.replace('_', ' ')}</td>
                               </tr>
                           ))}
                       </tbody>

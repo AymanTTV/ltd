@@ -6,12 +6,13 @@ import { useAuth } from '../../context/AuthContext';
 import FormField from '../ui/FormField';
 import toast from 'react-hot-toast';
 import financeCategoryService from '../../services/financeCategory.service';
+import contributionChargeService from '../../services/contributionCharge.service';
 import { Users } from 'lucide-react';
 import SearchableSelect from '../ui/SearchableSelect';
 
 interface BulkChargeFormProps {
   accounts: Account[];
-  customers: Customer[]; // Expects pre-filtered active customers
+  customers: Customer[]; 
   onClose: () => void;
 }
 
@@ -24,19 +25,23 @@ const BulkChargeForm: React.FC<BulkChargeFormProps> = ({
   const [selectedCustomerIds, setSelectedCustomerIds] = useState<string[]>([]);
   const [chargeType, setChargeType] = useState<'all' | 'selected'>('all');
 
-  // State for finance categories dropdown
   const [financeCategories, setFinanceCategories] = useState<string[]>([]);
+  const [contributionOptions, setContributionOptions] = useState<string[]>([]);
+
   useEffect(() => {
     financeCategoryService.getAll().then(docs => {
       setFinanceCategories(docs.map(c => c.name).sort());
     }).catch(() => toast.error('Could not load categories'));
+    contributionChargeService.getAll().then(docs => {
+      setContributionOptions(docs.map(c => c.name).sort());
+    }).catch(() => console.error('Could not load contributions'));
   }, []);
 
-  // Form state for the bulk charge details
   const [formData, setFormData] = useState({
     date: new Date().toISOString().split('T')[0],
     amount: '',
     category: '',
+    contributionOfCharge: '',
     description: '',
     paymentStatus: 'unpaid' as const,
   });
@@ -78,7 +83,6 @@ const BulkChargeForm: React.FC<BulkChargeFormProps> = ({
       const batch = writeBatch(db);
 
       for (const customer of finalCustomersToCharge) {
-        // 1. Check for customer's in-credit balance
         const inCreditQuery = query(
           collection(db, 'transactions'),
           where('customerId', '==', customer.id),
@@ -94,37 +98,8 @@ const BulkChargeForm: React.FC<BulkChargeFormProps> = ({
         let amountToPayFromCredit = Math.min(chargeAmount, availableCredit);
         let remainingChargeAmount = chargeAmount - amountToPayFromCredit;
 
-        let paymentForOutstanding: Payment | null = null;
-
-        // 2. If credit is used, create income transaction and update credit sources
+        // Deduct from credit sources first
         if (amountToPayFromCredit > 0) {
-          // Create income record
-          const incomeRef = doc(collection(db, 'transactions'));
-          batch.set(incomeRef, {
-              type: 'income',
-              amount: amountToPayFromCredit,
-              date: new Date(formData.date),
-              category: formData.category,
-              description: `In-credit payment for: ${formData.description}`,
-              paymentStatus: 'paid',
-              status: 'completed',
-              paymentMethod: 'in-credit',
-              customerId: customer.id,
-              customerName: customer.fullName,
-              createdAt: new Date(),
-              createdBy: user.name || user.email || '',
-          });
-
-          // Create payment record for the outstanding transaction
-          paymentForOutstanding = {
-              amount: amountToPayFromCredit,
-              date: new Date(),
-              method: 'in-credit',
-              reference: 'Automatic deduction from credit balance',
-              createdBy: user.name || user.email || 'System'
-          };
-
-          // Update source in-credit transactions
           let creditToDeduct = amountToPayFromCredit;
           for (const docSnap of inCreditSnap.docs) {
               if (creditToDeduct <= 0) break;
@@ -142,24 +117,53 @@ const BulkChargeForm: React.FC<BulkChargeFormProps> = ({
           }
         }
 
-        // 3. Create the outstanding transaction
         const newTransactionRef = doc(collection(db, 'transactions'));
-        batch.set(newTransactionRef, {
-          type: 'outstanding' as const,
-          date: new Date(formData.date),
-          amount: chargeAmount, // Original full amount
-          paidAmount: amountToPayFromCredit,
-          remainingAmount: remainingChargeAmount,
-          paymentStatus: remainingChargeAmount <= 0 ? 'paid' : 'partially_paid',
-          category: formData.category,
-          description: formData.description,
-          status: 'completed' as const,
-          customerId: customer.id,
-          customerName: customer.fullName,
-          createdAt: new Date(),
-          createdBy: user.name || user.email || '',
-          ...(paymentForOutstanding && { payments: [paymentForOutstanding] })
-        });
+
+        // If the balance covers the whole amount, create ONE Income record. 
+        // Otherwise, create ONE Outstanding record (with payments applied if partially paid).
+        if (remainingChargeAmount <= 0) {
+          batch.set(newTransactionRef, {
+            type: 'income',
+            amount: chargeAmount,
+            date: new Date(formData.date),
+            category: formData.category,
+            contributionOfCharge: formData.contributionOfCharge,
+            description: `Paid outstanding by in-credit: ${formData.description}`,
+            paymentStatus: 'paid',
+            status: 'completed',
+            paymentMethod: 'in-credit',
+            customerId: customer.id,
+            customerName: customer.fullName,
+            createdAt: new Date(),
+            createdBy: user.name || user.email || '',
+          });
+        } else {
+          batch.set(newTransactionRef, {
+            type: 'outstanding' as const,
+            date: new Date(formData.date),
+            amount: chargeAmount, 
+            paidAmount: amountToPayFromCredit,
+            remainingAmount: remainingChargeAmount,
+            paymentStatus: amountToPayFromCredit > 0 ? 'partially_paid' : 'unpaid',
+            category: formData.category,
+            contributionOfCharge: formData.contributionOfCharge,
+            description: formData.description + (amountToPayFromCredit > 0 ? ` (Partially paid by in-credit: £${amountToPayFromCredit.toFixed(2)})` : ''),
+            status: 'completed' as const,
+            customerId: customer.id,
+            customerName: customer.fullName,
+            createdAt: new Date(),
+            createdBy: user.name || user.email || '',
+            ...(amountToPayFromCredit > 0 && {
+               payments: [{
+                 amount: amountToPayFromCredit,
+                 date: new Date(),
+                 method: 'in-credit',
+                 reference: 'Automatic deduction from credit balance',
+                 createdBy: user.name || 'System'
+               }]
+            })
+          });
+        }
       }
 
       await batch.commit();
@@ -220,14 +224,23 @@ const BulkChargeForm: React.FC<BulkChargeFormProps> = ({
         <FormField type="number" label="Amount (per customer)" value={formData.amount} onChange={e => setFormData({ ...formData, amount: e.target.value })} min="0.01" step="0.01" required />
       </div>
 
-      <SearchableSelect
-        label="Category"
-        options={financeCategories.map(name => ({ id: name, label: name }))}
-        value={formData.category}
-        onChange={value => setFormData({ ...formData, category: value as string })}
-        placeholder="Search or select a category…"
-        required
-      />
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <SearchableSelect
+          label="Category"
+          options={financeCategories.map(name => ({ id: name, label: name }))}
+          value={formData.category}
+          onChange={value => setFormData({ ...formData, category: value as string })}
+          placeholder="Search or select a category…"
+          required
+        />
+        <SearchableSelect
+          label="Contribution of Charge"
+          options={contributionOptions.map(name => ({ id: name, label: name }))}
+          value={formData.contributionOfCharge}
+          onChange={value => setFormData({ ...formData, contributionOfCharge: value as string })}
+          placeholder="Search or select a contribution…"
+        />
+      </div>
 
       <div>
         <label className="block text-sm font-medium text-gray-700">Description</label>

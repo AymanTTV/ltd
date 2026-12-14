@@ -8,6 +8,7 @@ import FormField from '../ui/FormField';
 import SearchableSelect from '../ui/SearchableSelect';
 import toast from 'react-hot-toast';
 import financeCategoryService from '../../services/financeCategory.service';
+import contributionChargeService from '../../services/contributionCharge.service';
 
 interface TransactionFormProps {
   type: 'income' | 'expense' | 'in-credit';
@@ -30,6 +31,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
   const [loading, setLoading] = useState(false);
   const [manualEntry, setManualEntry] = useState(false);
   const [financeCategories, setFinanceCategories] = useState<string[]>([]);
+  const [contributionOptions, setContributionOptions] = useState<string[]>([]);
   const [catsLoading, setCatsLoading] = useState(false);
   const [originalCreatedAt, setOriginalCreatedAt] = useState<Date | Timestamp | null>(null);
 
@@ -37,6 +39,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
     date: transaction?.date ? (transaction.date instanceof Timestamp ? transaction.date.toDate() : new Date(transaction.date)).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
     amount: transaction?.amount ? Math.abs(transaction.amount).toString() : '',
     category: transaction?.category || '',
+    contributionOfCharge: transaction?.contributionOfCharge || '',
     description: transaction?.description || '',
     paymentMethod: transaction?.paymentMethod || 'cash',
     paymentReference: transaction?.paymentReference || '',
@@ -48,6 +51,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
 
   useEffect(() => {
     financeCategoryService.getAll().then(docs => setFinanceCategories(docs.map(c => c.name).sort())).catch(() => toast.error('Could not load categories'));
+    contributionChargeService.getAll().then(docs => setContributionOptions(docs.map(c => c.name).sort())).catch(() => console.error('Could not load contributions'));
   }, []);
 
   useEffect(() => {
@@ -62,8 +66,6 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
         ...prev,
         category: transaction?.category || 'In-Credit',
         description: transaction?.description || 'Customer In-Credit',
-        // FIXED: The initial status of an in-credit record should be 'unpaid',
-        // meaning the credit has not been paid out/used by the customer yet.
         paymentStatus: transaction?.paymentStatus || 'unpaid',
         paymentMethod: transaction?.paymentMethod || 'cash',
       }));
@@ -104,6 +106,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
         date: new Date(formData.date),
         amount: newAmount,
         category: formData.category,
+        contributionOfCharge: formData.contributionOfCharge,
         description: formData.description,
         paymentMethod: formData.paymentMethod,
         paymentReference: formData.paymentReference || null,
@@ -121,6 +124,17 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
         if (basePayload.paymentStatus === 'paid') {
           basePayload.paidAmount = newAmount;
           basePayload.remainingAmount = 0;
+        } else if (basePayload.paymentStatus === 'partially_paid') {
+          // Preserve the existing paid amount if editing an actual partially paid transaction
+          const existingPaid = transaction?.paidAmount || 0;
+          basePayload.paidAmount = existingPaid;
+          basePayload.remainingAmount = newAmount - existingPaid;
+          
+          // Fallback: If it was corrupted to 0, force it back to 'unpaid'
+          if (existingPaid === 0) {
+            basePayload.paymentStatus = 'unpaid';
+            basePayload.remainingAmount = newAmount;
+          }
         } else {
           basePayload.paidAmount = 0;
           basePayload.remainingAmount = newAmount;
@@ -162,15 +176,25 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
         <FormField type="number" label="Amount" value={formData.amount} onChange={e => setFormData({ ...formData, amount: e.target.value })} min="0.01" step="0.01" required />
       </div>
 
-      <SearchableSelect
-        label="Category"
-        options={financeCategories.map(name => ({ id: name, label: name }))}
-        value={formData.category}
-        onChange={value => setFormData({ ...formData, category: value as string })}
-        placeholder="Search or select a category…"
-        required
-        disabled={initialType === 'in-credit'}
-      />
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <SearchableSelect
+          label="Category"
+          options={financeCategories.map(name => ({ id: name, label: name }))}
+          value={formData.category}
+          onChange={value => setFormData({ ...formData, category: value as string })}
+          placeholder="Search or select a category…"
+          required
+          disabled={initialType === 'in-credit'}
+        />
+        <SearchableSelect
+          label="Contribution of Charge"
+          options={contributionOptions.map(name => ({ id: name, label: name }))}
+          value={formData.contributionOfCharge}
+          onChange={value => setFormData({ ...formData, contributionOfCharge: value as string })}
+          placeholder="Search or select a contribution…"
+          disabled={initialType === 'in-credit'}
+        />
+      </div>
 
       {initialType !== 'in-credit' && (
         <label className="flex items-center space-x-2 cursor-pointer">
@@ -218,7 +242,10 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
           <select className="mt-1 block w-full rounded-md border-gray-300" value={formData.paymentStatus} onChange={e => setFormData({ ...formData, paymentStatus: e.target.value as any })} required>
             <option value="paid">Paid</option>
             <option value="unpaid">Unpaid</option>
-            <option value="partially_paid">Partially Paid</option>
+            {/* Only allow this option if editing an existing partially paid record */}
+            {transaction?.paymentStatus === 'partially_paid' && (
+              <option value="partially_paid">Partially Paid</option>
+            )}
             <option value="pending">Pending</option>
             <option value="refunded">Refunded</option>
           </select>
